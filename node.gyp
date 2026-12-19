@@ -80,6 +80,7 @@
       'deps/acorn/acorn/dist/acorn.js',
       'deps/acorn/acorn-walk/dist/walk.js',
       'deps/containers/lib/cache.js',
+      'deps/containers/lib/disjointset.js',
       'deps/containers/lib/heap.js',
       'deps/containers/lib/internal/containers.js',
       'deps/containers/lib/internal/errors.js',
