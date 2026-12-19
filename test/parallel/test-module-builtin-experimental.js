@@ -11,6 +11,7 @@ const experimentalBuiltins = [
   ['containers/cache', '--experimental-containers', true],
   ['containers/channel', '--experimental-containers', true],
   ['containers/disjointset', '--experimental-containers', true],
+  ['containers/filter', '--experimental-containers', true],
   ['containers/heap', '--experimental-containers', true],
   ['containers/linkedlist', '--experimental-containers', true],
   ['containers/multimap', '--experimental-containers', true],
