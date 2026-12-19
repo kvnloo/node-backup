@@ -202,6 +202,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "structures/heap",
       "structures/linkedlist",
       "structures/persistent",
+      "structures/pool",
       "structures/range",
       "structures/ringbuffer",
       "structures/sortedmap",
