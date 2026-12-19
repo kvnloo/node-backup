@@ -102,6 +102,7 @@
       'deps/structures/lib/internal/util.js',
       'deps/structures/lib/internal/validators.js',
       'deps/structures/lib/linkedlist.js',
+      'deps/structures/lib/multimap.js',
       'deps/structures/lib/persistent.js',
       'deps/structures/lib/pool.js',
       'deps/structures/lib/range.js',
