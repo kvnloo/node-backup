@@ -18,6 +18,7 @@ const experimentalBuiltins = [
   ['structures/heap', '--experimental-structures', true],
   ['structures/linkedlist', '--experimental-structures', true],
   ['structures/persistent', '--experimental-structures', true],
+  ['structures/pool', '--experimental-structures', true],
   ['structures/range', '--experimental-structures', true],
   ['structures/ringbuffer', '--experimental-structures', true],
   ['structures/sortedmap', '--experimental-structures', true],
