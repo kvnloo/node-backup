@@ -19,6 +19,7 @@ const experimentalBuiltins = [
   ['structures/persistent', '--experimental-structures', true],
   ['structures/range', '--experimental-structures', true],
   ['structures/ringbuffer', '--experimental-structures', true],
+  ['structures/sortedmap', '--experimental-structures', true],
 ].filter(([, , available]) => available);
 
 for (const [id, flag] of experimentalBuiltins) {

@@ -204,6 +204,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "structures/persistent",
       "structures/range",
       "structures/ringbuffer",
+      "structures/sortedmap",
   };
 
   auto source = source_.read();
