@@ -17,6 +17,7 @@ const experimentalBuiltins = [
   ['structures/disjointset', '--experimental-structures', true],
   ['structures/heap', '--experimental-structures', true],
   ['structures/linkedlist', '--experimental-structures', true],
+  ['structures/multimap', '--experimental-structures', true],
   ['structures/persistent', '--experimental-structures', true],
   ['structures/pool', '--experimental-structures', true],
   ['structures/range', '--experimental-structures', true],
