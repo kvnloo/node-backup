@@ -202,6 +202,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "containers/disjointset",
       "containers/heap",
       "containers/linkedlist",
+      "containers/multimap",
       "containers/persistent",
       "containers/pool",
       "containers/range",
