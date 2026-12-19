@@ -1484,6 +1484,16 @@ added: v26.9.0
 
 Enable the experimental `node:bench` module and command-line benchmark runner.
 
+### `--experimental-containers`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+Enable the experimental [`node:containers/*`][] modules.
+
 ### `--experimental-dtls`
 
 <!-- YAML
@@ -4450,6 +4460,7 @@ one is included in the list below.
 * `--experimental-abortcontroller`
 * `--experimental-addon-modules`
 * `--experimental-bench`
+* `--experimental-containers`
 * `--experimental-detect-module`
 * `--experimental-dtls`
 * `--experimental-eventsource`
@@ -5150,6 +5161,7 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [`inspector.open()`]: inspector.md#inspectoropenport-host-wait
 [`module.setSourceMapsSupport()`]: module.md#modulesetsourcemapssupportenabled-options
 [`net.getDefaultAutoSelectFamilyAttemptTimeout()`]: net.md#netgetdefaultautoselectfamilyattempttimeout
+[`node:containers/*`]: containers.md
 [`node:ffi`]: ffi.md
 [`node:formats/jsonc`]: formats.md#jsonc
 [`node:formats/yaml`]: formats.md#yaml

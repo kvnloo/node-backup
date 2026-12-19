@@ -196,6 +196,8 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
 #endif
       "internal/test/binding",
       "internal/v8_prof_polyfill",
+      // Experimental.
+      "containers/ringbuffer",
   };
 
   auto source = source_.read();

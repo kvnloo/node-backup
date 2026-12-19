@@ -40,6 +40,10 @@ publicBuiltins.delete('node:dtls');
 publicBuiltins.delete('node:quic');
 // Remove this once node:vfs graduates from unflagged.
 publicBuiltins.delete('node:vfs');
+// Remove this once node:containers/* graduate from unflagged.
+for (const id of publicBuiltins) {
+  if (id.startsWith('node:containers/')) publicBuiltins.delete(id);
+}
 // Remove this once node:formats/jsonc graduates from unflagged.
 publicBuiltins.delete('node:formats/jsonc');
 // Remove this once node:formats/yaml graduates from unflagged.
