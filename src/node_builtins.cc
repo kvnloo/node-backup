@@ -201,6 +201,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "structures/cache",
       "structures/channel",
       "structures/disjointset",
+      "structures/filter",
       "structures/heap",
       "structures/linkedlist",
       "structures/multimap",
