@@ -91,6 +91,7 @@
       'deps/logger/lib/internal/util.js',
       'deps/logger/lib/internal/validators.js',
       'deps/logger/lib/logger.js',
+      'deps/structures/lib/cache.js',
       'deps/structures/lib/internal/structures.js',
       'deps/structures/lib/internal/errors.js',
       'deps/structures/lib/internal/primordials.js',
