@@ -13,6 +13,7 @@ const experimentalBuiltins = [
   ['logger', '--experimental-logger', true],
   ['quic', '--experimental-quic', common.hasQuic],
   ['structures/cache', '--experimental-structures', true],
+  ['structures/range', '--experimental-structures', true],
   ['structures/ringbuffer', '--experimental-structures', true],
 ].filter(([, , available]) => available);
 
