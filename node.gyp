@@ -94,6 +94,7 @@
       'deps/structures/lib/bitset.js',
       'deps/structures/lib/cache.js',
       'deps/structures/lib/disjointset.js',
+      'deps/structures/lib/filter.js',
       'deps/structures/lib/heap.js',
       'deps/structures/lib/internal/structures.js',
       'deps/structures/lib/internal/errors.js',
