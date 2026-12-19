@@ -209,6 +209,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "containers/pool",
       "containers/range",
       "containers/ringbuffer",
+      "containers/sketch",
       "containers/sortedmap",
   };
 

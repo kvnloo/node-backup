@@ -19,6 +19,7 @@ const experimentalBuiltins = [
   ['containers/pool', '--experimental-containers', true],
   ['containers/range', '--experimental-containers', true],
   ['containers/ringbuffer', '--experimental-containers', true],
+  ['containers/sketch', '--experimental-containers', true],
   ['containers/sortedmap', '--experimental-containers', true],
   ['dtls', '--experimental-dtls', common.hasDtls],
   ['formats/jsonc', '--experimental-jsonc', true],
