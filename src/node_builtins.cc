@@ -211,6 +211,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "containers/ringbuffer",
       "containers/sketch",
       "containers/sortedmap",
+      "containers/trie",
   };
 
   auto source = source_.read();

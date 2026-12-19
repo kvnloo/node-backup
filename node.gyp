@@ -100,6 +100,7 @@
       'deps/containers/lib/ringbuffer.js',
       'deps/containers/lib/sketch.js',
       'deps/containers/lib/sortedmap.js',
+      'deps/containers/lib/trie.js',
       'deps/logger/lib/internal/errors.js',
       'deps/logger/lib/internal/logger/dispatch.js',
       'deps/logger/lib/internal/logger/objects.js',
