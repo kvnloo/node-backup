@@ -110,8 +110,16 @@ jobs:
       SCCACHE_IDLE_TIMEOUT: '0'
       CARGO_BUILD_RUSTC_WRAPPER: ${{ (github.base_ref == 'main' || github.ref_name == 'main') && 'sccache' || '' }}
     steps:
+      # TODO: Remove this sparse checkout and switch back to $/ once action
+      # downloads stop failing with HTTP 429.
+      # Refs: https://github.com/nodejs/node/issues/68398
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/install-clang
+          sparse-checkout-cone-mode: false
       - name: Install Clang ${{ env.CLANG_VERSION }}
-        uses: $/.github/actions/install-clang
+        uses: ./.github/actions/install-clang
         with:
           clang-version: ${{ env.CLANG_VERSION }}
       - name: Set up Python ${{ env.PYTHON_VERSION }}
