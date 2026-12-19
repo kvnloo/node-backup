@@ -16,6 +16,7 @@ which provides the same modules to versions of Node.js without them.
 | Module                       | Data structures                         |
 | ---------------------------- | --------------------------------------- |
 | `node:containers/ringbuffer` | Double-ended queues and bounded windows |
+| `node:containers/cache`      | LRU and SIEVE caches                    |
 
 The modules follow these conventions:
 
@@ -489,6 +490,386 @@ added: REPLACEME
 
 `slidingWindow[Symbol.iterator]()` is the same function.
 
+## Caches
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+<!-- source_link=lib/containers/cache.js -->
+
+The `node:containers/cache` module provides maps that hold at most a fixed
+number of entries. When a cache is full, adding an entry first removes
+(evicts) another one. [`LRUCache`][] evicts the least recently used entry.
+[`SieveCache`][] uses the [SIEVE][] algorithm, which often keeps more of the
+entries that are used again, and makes a hit cheaper because it does not
+reorder anything. Both classes have the same methods and options.
+
+```mjs
+import { LRUCache } from 'node:containers/cache';
+
+const cache = new LRUCache({ capacity: 2 });
+cache.set('a', 1).set('b', 2);
+cache.get('a');
+cache.set('c', 3); // Evicts 'b', the least recently used entry.
+console.log(cache.has('b')); // false
+console.log([...cache.keys()]); // [ 'c', 'a' ]
+```
+
+```cjs
+const { LRUCache } = require('node:containers/cache');
+
+const cache = new LRUCache({ capacity: 2 });
+cache.set('a', 1).set('b', 2);
+cache.get('a');
+cache.set('c', 3); // Evicts 'b', the least recently used entry.
+console.log(cache.has('b')); // false
+console.log([...cache.keys()]); // [ 'c', 'a' ]
+```
+
+Entries can expire after a time to live (`ttl`), given in milliseconds for
+the whole cache or for each entry. Expiry is measured with a monotonic clock
+and checked lazily: an expired entry stays in the cache, and counts towards
+`size` and `capacity`, until `get()`, `peek()`, `has()`, `set()` or
+`delete()` is called with its key, it is evicted, or `prune()` is called.
+Iteration skips expired entries but does not remove them. A cache in which no
+entry has a `ttl` does not read the clock.
+
+```mjs
+import { SieveCache } from 'node:containers/cache';
+
+const sessions = new SieveCache({
+  capacity: 10_000,
+  ttl: 60_000,
+  onEvict(session, id, reason) {
+    console.log(`session ${id} removed: ${reason}`);
+  },
+});
+sessions.set('id1', { user: 'alice' });
+sessions.set('id2', { user: 'bob' }, { ttl: 5_000 });
+```
+
+```cjs
+const { SieveCache } = require('node:containers/cache');
+
+const sessions = new SieveCache({
+  capacity: 10_000,
+  ttl: 60_000,
+  onEvict(session, id, reason) {
+    console.log(`session ${id} removed: ${reason}`);
+  },
+});
+sessions.set('id1', { user: 'alice' });
+sessions.set('id2', { user: 'bob' }, { ttl: 5_000 });
+```
+
+The `onEvict` option is called as `onEvict(value, key, reason)`, with `this`
+set to `undefined`, each time a value leaves the cache. `reason` is one of:
+
+* `'evict'`: the entry was evicted to make room for a new entry.
+* `'expire'`: the entry had expired. This is reported when an expired entry
+  is found by `get()`, `peek()`, `has()`, `set()`, `delete()` or `prune()`,
+  or is evicted.
+* `'delete'`: the entry was removed with `delete()`.
+* `'set'`: `set()` replaced the value of the entry with a different value.
+  It is not called when the new value is the same as the old value, as by
+  the [SameValueZero][] algorithm.
+* `'clear'`: the entry was removed with `clear()`. It is called for each
+  entry, in iteration order, after all entries have been removed.
+
+`onEvict` is called after the cache has been fully updated, for example
+after the new entry that caused an eviction has been added, so it can use
+the cache, including to add or remove entries. When it throws, the
+exception is propagated to the caller, and the cache stays consistent; when
+`clear()` or `prune()` remove several entries, `onEvict` is not called for
+the entries after the one for which it threw.
+
+Iteration never counts as a use of an entry and never changes the cache. An
+iterator is live, as for a {Map}, with these differences in order:
+
+* An `LRUCache` iterates from the most to the least recently used entry. An
+  entry that is added, or that is used with `get()` or `set()`, moves to the
+  front, which the iterator has already passed, so it is not visited (again)
+  by an iterator that has started. Calling `cache.get(key)` for each entry
+  in a loop over the cache visits each entry once.
+* A `SieveCache` iterates from the oldest to the newest entry. Entries do not
+  move, so the rules are exactly those of a {Map}: entries added before the
+  iterator reaches the end are visited.
+
+In both, entries that are removed before the iterator reaches them are not
+visited.
+
+### Class: `LRUCache`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+A cache that evicts the least recently used entry. `get()` and `set()` count
+as uses; `peek()`, `has()` and iteration do not. `get()`, `peek()`,
+`has()`, `set()` and `delete()` take constant time.
+
+#### `new LRUCache(options)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `options` {Object}
+  * `capacity` {integer} The maximum number of entries, from `1` to
+    `2 ** 30`. Memory is allocated as entries are added, not up front.
+  * `ttl` {number} The number of milliseconds after which an entry expires,
+    from when it was last set. A number greater than `0`. **Default:**
+    `Infinity`, which means that entries do not expire.
+  * `onEvict` {Function} Called when a value leaves the cache.
+    * `value` {any}
+    * `key` {any}
+    * `reason` {string} `'evict'`, `'expire'`, `'delete'`, `'set'` or
+      `'clear'`.
+
+#### `lruCache.capacity`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+The maximum number of entries.
+
+#### `lruCache.clear()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+Removes all entries.
+
+#### `lruCache.delete(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {boolean} `true` when an entry that had not expired was removed.
+
+#### `lruCache.entries()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} `[key, value]` pairs, from the most to the least
+  recently used.
+
+`lruCache[Symbol.iterator]()` is the same function.
+
+#### `lruCache.forEach(callback[, thisArg])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `callback` {Function}
+  * `value` {any}
+  * `key` {any}
+  * `cache` {LRUCache}
+* `thisArg` {any}
+
+Calls `callback` for each entry, from the most to the least recently used.
+
+#### `lruCache.get(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {any} The value, or `undefined` when there is no entry for `key`
+  or it has expired.
+
+Marks the entry as the most recently used. Reading an entry does not extend
+its `ttl`.
+
+#### `lruCache.has(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {boolean} `true` when there is an entry for `key` that has not
+  expired.
+
+Does not mark the entry as used.
+
+#### `lruCache.keys()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The keys, from the most to the least recently used.
+
+#### `lruCache.peek(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {any} The value, or `undefined` when there is no entry for `key`
+  or it has expired.
+
+Does not mark the entry as used.
+
+#### `lruCache.prune()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {integer} The number of entries removed.
+
+Removes all expired entries. This takes time proportional to the size of the
+cache.
+
+#### `lruCache.set(key, value[, options])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* `value` {any}
+* `options` {Object}
+  * `ttl` {number} The number of milliseconds after which the entry expires,
+    a number greater than `0`, or `Infinity`. **Default:** the `ttl` of the
+    cache.
+* Returns: {LRUCache} The cache.
+
+Adds an entry, or replaces the value of an entry, and marks it as the most
+recently used. The `ttl` of the entry starts again. When the cache is full
+and has no entry for `key`, the least recently used entry is evicted first.
+
+#### `lruCache.size`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+The number of entries, including expired entries that have not been removed
+yet.
+
+#### `lruCache.values()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The values, from the most to the least recently used.
+
+### Class: `SieveCache`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+A cache that uses the [SIEVE][] eviction algorithm. It has the same methods,
+properties and options as [`LRUCache`][], with these differences.
+
+The entries are kept in the order in which they were added, and each has a
+visited bit. `get()` and `set()` on an existing entry only set its bit,
+without moving it; `peek()`, `has()` and iteration do not. A new entry is
+added as the newest, with its bit clear. To evict an entry, a hand moves from
+where it stopped last time (at first, the oldest entry) towards newer
+entries, clearing the bits that are set, and evicts the first entry whose
+bit is clear. When the hand passes the newest entry, it continues from the
+oldest. After an eviction, and when the entry at the hand is deleted, the
+hand moves to the next newer entry. Evictions take amortized constant time,
+because each bit that the hand clears was set by a use.
+
+#### `new SieveCache(options)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `options` {Object} As for [`new LRUCache()`][].
+
+#### `sieveCache.entries()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} `[key, value]` pairs, from the oldest to the newest.
+
+`sieveCache[Symbol.iterator]()` is the same function.
+
+#### `sieveCache.forEach(callback[, thisArg])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `callback` {Function}
+  * `value` {any}
+  * `key` {any}
+  * `cache` {SieveCache}
+* `thisArg` {any}
+
+Calls `callback` for each entry, from the oldest to the newest.
+
+#### `sieveCache.get(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {any} The value, or `undefined` when there is no entry for `key`
+  or it has expired.
+
+Sets the visited bit of the entry.
+
+#### `sieveCache.keys()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The keys, from the oldest to the newest.
+
+#### `sieveCache.set(key, value[, options])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* `value` {any}
+* `options` {Object} As for [`lruCache.set()`][].
+* Returns: {SieveCache} The cache.
+
+Adds an entry as the newest, or replaces the value of an entry and sets its
+visited bit without moving it. The `ttl` of the entry starts again. When the
+cache is full and has no entry for `key`, an entry is evicted first.
+
+#### `sieveCache.values()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The values, from the oldest to the newest.
+
+[SIEVE]: https://www.usenix.org/conference/nsdi24/presentation/zhang-yazhuo
 [SameValueZero]: https://tc39.es/ecma262/#sec-samevaluezero
 [`--experimental-containers`]: cli.md#--experimental-containers
 [`@nodejs/containers`]: https://github.com/jasnell/node-containers
@@ -496,7 +877,11 @@ added: REPLACEME
 [`ERR_INVALID_ARG_TYPE`]: errors.md#err_invalid_arg_type
 [`ERR_INVALID_STATE`]: errors.md#err_invalid_state
 [`ERR_OUT_OF_RANGE`]: errors.md#err_out_of_range
+[`LRUCache`]: #class-lrucache
 [`RingBuffer`]: #class-ringbuffer
+[`SieveCache`]: #class-sievecache
 [`SlidingWindow`]: #class-slidingwindow
+[`lruCache.set()`]: #lrucachesetkey-value-options
+[`new LRUCache()`]: #new-lrucacheoptions
 [`new RingBuffer()`]: #new-ringbufferoptions
 [`new SlidingWindow()`]: #new-slidingwindowoptions
