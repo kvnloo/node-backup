@@ -15,6 +15,7 @@ const experimentalBuiltins = [
   ['structures/cache', '--experimental-structures', true],
   ['structures/disjointset', '--experimental-structures', true],
   ['structures/heap', '--experimental-structures', true],
+  ['structures/linkedlist', '--experimental-structures', true],
   ['structures/persistent', '--experimental-structures', true],
   ['structures/range', '--experimental-structures', true],
   ['structures/ringbuffer', '--experimental-structures', true],
