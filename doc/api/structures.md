@@ -21,6 +21,7 @@ which provides the same modules to versions of Node.js without them.
 | `node:structures/heap`        | Priority queues                         |
 | `node:structures/disjointset` | Disjoint sets (union-find)              |
 | `node:structures/channel`     | Asynchronous channels                   |
+| `node:structures/persistent`  | Persistent (immutable) maps and sets    |
 
 The modules follow these conventions:
 
@@ -2575,6 +2576,382 @@ is closed and empty, and throws the error passed to `destroy()`. Breaking out
 of the loop does not close the channel. Several loops over the same channel
 share its values, each value going to one of them.
 
+## Persistent maps and sets
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+<!-- source_link=lib/structures/persistent.js -->
+
+The `node:structures/persistent` module provides immutable maps and sets.
+Instead of changing the map, `set()` and `delete()` return a new map, and the
+original map is left as it was. The new map shares almost all of its
+structure with the original, so an update takes time and memory proportional
+to the logarithm of the size of the map, rather than copying the whole map
+as `new Map(map).set(key, value)` or `{ ...object, [key]: value }` do. This
+makes it cheap to keep old versions, for example for undo history, for
+snapshots that other code can read safely, or for detecting changes by
+comparing references.
+
+```mjs
+import { PersistentMap } from 'node:structures/persistent';
+
+const v1 = new PersistentMap([['a', 1]]);
+const v2 = v1.set('b', 2);
+console.log(v1.has('b')); // false
+console.log(v2.get('b')); // 2
+console.log(v2.set('b', 2) === v2); // true
+```
+
+```cjs
+const { PersistentMap } = require('node:structures/persistent');
+
+const v1 = new PersistentMap([['a', 1]]);
+const v2 = v1.set('b', 2);
+console.log(v1.has('b')); // false
+console.log(v2.get('b')); // 2
+console.log(v2.set('b', 2) === v2); // true
+```
+
+The maps and sets are hash array mapped tries. Keys are compared with the
+[SameValueZero][] algorithm, as in {Map}. Strings, numbers, bigints, booleans,
+`null`, `undefined` and symbols registered with [`Symbol.for()`][] are hashed
+by value. Objects, functions and other symbols are hashed by identity, without
+holding a strong reference to them in addition to the reference in the map.
+
+To make many changes at once, use a builder. A builder is a mutable map that
+changes the parts of the trie that it created in place instead of copying
+them, so a batch of updates is much faster than the same updates on a
+`PersistentMap`. `freeze()` returns the result as a `PersistentMap`:
+
+```mjs
+import { PersistentMap } from 'node:structures/persistent';
+
+const base = new PersistentMap();
+const builder = base.asMutable();
+for (let i = 0; i < 1000; i++) builder.set(`key${i}`, i);
+const map = builder.freeze();
+console.log(map.size); // 1000
+
+const updated = map.withMutations((b) => {
+  b.delete('key0');
+  b.set('key1', 'one');
+});
+console.log(updated.size); // 999
+```
+
+```cjs
+const { PersistentMap } = require('node:structures/persistent');
+
+const base = new PersistentMap();
+const builder = base.asMutable();
+for (let i = 0; i < 1000; i++) builder.set(`key${i}`, i);
+const map = builder.freeze();
+console.log(map.size); // 1000
+
+const updated = map.withMutations((b) => {
+  b.delete('key0');
+  b.set('key1', 'one');
+});
+console.log(updated.size); // 999
+```
+
+Maps and sets can't change, so their iterators are never affected by
+updates. They iterate in an order that is determined by the hashes of the
+keys, not in insertion order. The order is the same for every iteration of
+a given map, but it is otherwise unspecified, and it can differ between
+processes, because the hashes of strings and numbers use a random seed. Two
+maps with the same keys usually, but not always, iterate in the same order.
+Builders can't be iterated; call `freeze()` first.
+
+### Class: `PersistentMap`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+An immutable map.
+
+#### `new PersistentMap([entries])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `entries` {Iterable} `[key, value]` pairs. When a key appears more than
+  once, the last value is kept.
+
+#### Static method: `PersistentMap.from(entries)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `entries` {Iterable} `[key, value]` pairs.
+* Returns: {PersistentMap}
+
+The same as `new PersistentMap(entries)`.
+
+#### `persistentMap.asMutable()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {PersistentMapBuilder} A builder that starts with the entries of
+  this map. Changing the builder doesn't change this map.
+
+#### `persistentMap.delete(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {PersistentMap} A map without `key`, or this map if it doesn't
+  have `key`.
+
+#### `persistentMap.entries()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The `[key, value]` pairs.
+
+`persistentMap[Symbol.iterator]()` is the same function.
+
+#### `persistentMap.forEach(callback[, thisArg])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `callback` {Function}
+  * `value` {any}
+  * `key` {any}
+  * `map` {PersistentMap}
+* `thisArg` {any}
+
+Calls `callback` for each entry, in iteration order.
+
+#### `persistentMap.get(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {any} The value for `key`, or `undefined`.
+
+#### `persistentMap.has(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {boolean}
+
+#### `persistentMap.keys()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The keys.
+
+#### `persistentMap.set(key, value)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* `value` {any}
+* Returns: {PersistentMap} A map in which `key` has `value`, or this map if
+  `key` already has `value`, as compared by [`Object.is()`][].
+
+As in {Map}, a key of `-0` is stored as `0`.
+
+#### `persistentMap.size`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {number}
+
+The number of entries.
+
+#### `persistentMap.values()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Iterator} The values.
+
+#### `persistentMap.withMutations(fn)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `fn` {Function}
+  * `builder` {PersistentMapBuilder}
+* Returns: {PersistentMap} The map that `fn` built, or this map if `fn`
+  changed nothing.
+
+Calls `fn` with the builder returned by `asMutable()`, and returns the result
+of its `freeze()` method.
+
+### Class: `PersistentMapBuilder`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+A mutable map that builds a [`PersistentMap`][]. Its `set()` and `delete()`
+methods change the builder, as in {Map}.
+
+#### `new PersistentMapBuilder()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+Creates an empty builder. Use [`persistentMap.asMutable()`][] to start from
+the entries of a map.
+
+#### `persistentMapBuilder.delete(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {boolean} Whether `key` was in the builder.
+
+#### `persistentMapBuilder.freeze()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {PersistentMap}
+
+Returns a map with the entries of the builder. If nothing has changed since
+the builder was created by `asMutable()`, or since the last call to
+`freeze()`, the same map is returned. The builder can still be used
+afterwards, and changing it doesn't change the maps that it returned.
+
+#### `persistentMapBuilder.get(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {any}
+
+#### `persistentMapBuilder.has(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* Returns: {boolean}
+
+#### `persistentMapBuilder.set(key, value)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {any}
+* `value` {any}
+* Returns: {PersistentMapBuilder} The builder.
+
+#### `persistentMapBuilder.size`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {number}
+
+### Class: `PersistentSet`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+An immutable set. It is stored like a [`PersistentMap`][] without values,
+and has the same methods, with these differences:
+
+* `add(value)` takes the place of `set(key, value)`, and returns a set that
+  includes `value`, or this set if it already does.
+* `delete(value)` returns a set without `value`.
+* There is no `get()` method.
+* `keys()` is the same function as `values()` and `[Symbol.iterator]()`, and
+  `entries()` returns `[value, value]` pairs, as in {Set}.
+* `forEach()` calls `callback(value, value, set)`.
+* `asMutable()` returns a [`PersistentSetBuilder`][], and the callback of
+  `withMutations()` receives one.
+
+#### `new PersistentSet([values])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `values` {Iterable}
+
+#### Static method: `PersistentSet.from(values)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `values` {Iterable}
+* Returns: {PersistentSet}
+
+The same as `new PersistentSet(values)`.
+
+#### `persistentSet.add(value)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `value` {any}
+* Returns: {PersistentSet}
+
+### Class: `PersistentSetBuilder`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+A mutable set that builds a [`PersistentSet`][]. It has the same methods as
+[`PersistentMapBuilder`][], except that `add(value)` takes the place of
+`set(key, value)`, there is no `get()` method, and `freeze()` returns a
+[`PersistentSet`][].
+
+#### `persistentSetBuilder.add(value)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `value` {any}
+* Returns: {PersistentSetBuilder} The builder.
+
 [SIEVE]: https://www.usenix.org/conference/nsdi24/presentation/zhang-yazhuo
 [SameValueZero]: https://tc39.es/ecma262/#sec-samevaluezero
 [`--experimental-structures`]: cli.md#--experimental-structures
@@ -2591,11 +2968,17 @@ share its values, each value going to one of them.
 [`IntervalTree`]: #class-intervaltree
 [`KeyedDisjointSet`]: #class-keyeddisjointset
 [`LRUCache`]: #class-lrucache
+[`Object.is()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/is
+[`PersistentMapBuilder`]: #class-persistentmapbuilder
+[`PersistentMap`]: #class-persistentmap
+[`PersistentSetBuilder`]: #class-persistentsetbuilder
+[`PersistentSet`]: #class-persistentset
 [`PriorityQueue`]: #class-priorityqueue
 [`RingBuffer`]: #class-ringbuffer
 [`SegmentTree`]: #class-segmenttree
 [`SieveCache`]: #class-sievecache
 [`SlidingWindow`]: #class-slidingwindow
+[`Symbol.for()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/for
 [`fenwickTree.lowerBound()`]: #fenwicktreelowerboundtarget
 [`intervalTree.overlapping()`]: #intervaltreeoverlappinglow-high
 [`lruCache.set()`]: #lrucachesetkey-value-options
@@ -2606,3 +2989,4 @@ share its values, each value going to one of them.
 [`new PriorityQueue()`]: #new-priorityqueueoptions
 [`new RingBuffer()`]: #new-ringbufferoptions
 [`new SlidingWindow()`]: #new-slidingwindowoptions
+[`persistentMap.asMutable()`]: #persistentmapasmutable
