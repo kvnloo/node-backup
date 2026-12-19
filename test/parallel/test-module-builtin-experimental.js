@@ -12,6 +12,7 @@ const experimentalBuiltins = [
   ['formats/yaml', '--experimental-yaml', common.hasYAML],
   ['logger', '--experimental-logger', true],
   ['quic', '--experimental-quic', common.hasQuic],
+  ['structures/bitset', '--experimental-structures', true],
   ['structures/cache', '--experimental-structures', true],
   ['structures/channel', '--experimental-structures', true],
   ['structures/disjointset', '--experimental-structures', true],
