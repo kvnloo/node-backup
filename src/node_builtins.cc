@@ -200,6 +200,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "structures/cache",
       "structures/disjointset",
       "structures/heap",
+      "structures/persistent",
       "structures/range",
       "structures/ringbuffer",
   };
