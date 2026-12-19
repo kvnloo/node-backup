@@ -54,8 +54,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # TODO: Switch back to $/ once action downloads stop failing with HTTP 429.
+      # Refs: https://github.com/nodejs/node/issues/68398
       - name: Install Clang ${{ env.CLANG_VERSION }}
-        uses: $/.github/actions/install-clang
+        uses: ./.github/actions/install-clang
         with:
           clang-version: ${{ env.CLANG_VERSION }}
       - name: Set up Python ${{ env.PYTHON_VERSION }}

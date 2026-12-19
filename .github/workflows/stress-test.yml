@@ -60,9 +60,11 @@ jobs:
         with:
           persist-credentials: false
           path: node
+      # TODO: Switch back to $/ once action downloads stop failing with HTTP 429.
+      # Refs: https://github.com/nodejs/node/issues/68398
       - name: Install Clang ${{ env.CLANG_VERSION }}
         if: runner.os == 'Linux'
-        uses: $/.github/actions/install-clang
+        uses: ./node/.github/actions/install-clang
         with:
           clang-version: ${{ env.CLANG_VERSION }}
       - name: Set up Xcode ${{ env.XCODE_VERSION }}
