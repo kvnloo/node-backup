@@ -28,6 +28,7 @@ which provides the same modules to versions of Node.js without them.
 | `node:structures/multimap`    | Multimaps, bidirectional maps and counters |
 | `node:structures/bitset`      | Sets of small integers                     |
 | `node:structures/filter`      | Bloom and binary fuse filters              |
+| `node:structures/sketch`      | HyperLogLog and Count-Min sketches         |
 
 The modules follow these conventions:
 
@@ -5681,6 +5682,312 @@ added: REPLACEME
 
 * Returns: {Uint8Array} A serialized copy of the filter.
 
+## Sketches
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+<!-- source_link=lib/structures/sketch.js -->
+
+The `node:structures/sketch` module provides sketches: fixed-size summaries
+of a stream of keys that answer questions about it approximately. A
+[`HyperLogLog`][] estimates how many distinct keys there are, and a
+[`CountMinSketch`][] estimates how often each key occurs. Their memory use
+does not grow with the number of keys, unlike a {Set} or a {Map} of
+counters, and sketches built in different threads or processes can be
+merged.
+
+Keys are strings, numbers, bigints or {ArrayBufferView}s, and are hashed as
+by the [`node:structures/filter`][] module: numbers are compared with the
+[SameValueZero][] algorithm, keys of different types are different keys,
+and any other key throws [`ERR_INVALID_ARG_TYPE`][].
+
+```mjs
+import { CountMinSketch, HyperLogLog } from 'node:structures/sketch';
+
+const visitors = new HyperLogLog();
+const hits = new CountMinSketch({ epsilon: 0.001, delta: 0.01 });
+for (const ip of ['10.0.0.1', '10.0.0.2', '10.0.0.1']) {
+  visitors.add(ip);
+  hits.add(ip);
+}
+console.log(visitors.count()); // 2
+console.log(hits.estimate('10.0.0.1')); // 2
+```
+
+```cjs
+const { CountMinSketch, HyperLogLog } = require('node:structures/sketch');
+
+const visitors = new HyperLogLog();
+const hits = new CountMinSketch({ epsilon: 0.001, delta: 0.01 });
+for (const ip of ['10.0.0.1', '10.0.0.2', '10.0.0.1']) {
+  visitors.add(ip);
+  hits.add(ip);
+}
+console.log(visitors.count()); // 2
+console.log(hits.estimate('10.0.0.1')); // 2
+```
+
+Sketches are not iterable, because they do not store the keys.
+
+### Class: `CountMinSketch`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+A Count-Min sketch, as described by Graham Cormode and S. Muthukrishnan: a
+table of `depth` rows of `width` counters, stored in a {Float64Array}. Each
+key adds to one counter in each row, and the estimate for a key is its
+smallest counter. An estimate is never less than the true count. With
+probability 1 - `delta`, it is at most `epsilon` × `total` more.
+
+#### `new CountMinSketch(options)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `options` {Object}
+  * `epsilon` {number} The error bound, as a fraction of the total count,
+    greater than `0` and less than `1`. **Default:** `0.001`, when `delta` is
+    given.
+  * `delta` {number} The probability that an estimate exceeds the error
+    bound, greater than `0` and less than `1`. **Default:** `0.01`, when
+    `epsilon` is given.
+  * `width` {integer} The number of counters in each row. Instead of
+    `epsilon` and `delta`.
+  * `depth` {integer} The number of rows, from `1` to `32`. **Default:** `4`,
+    with `width`.
+  * `update` {string} How [`countMinSketch.add()`][] updates the counters.
+    With `'standard'`, it adds the count to the key's counter in each row.
+    With `'conservative'`, it raises each of them only as far as the key's
+    new estimate, which makes estimates more accurate, especially for rare
+    keys. **Default:** `'standard'`.
+  * `seed` {integer} A seed for the hash functions, from `0` to
+    `2 ** 32 - 1`. **Default:** `0`.
+
+Give either `epsilon` and `delta`, or `width` and `depth`. The sketch uses
+_e_ / `epsilon` counters per row and ln(1 / `delta`) rows. The table has at
+most `2 ** 28` counters.
+
+#### Static method: `CountMinSketch.fromUint8Array(bytes)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `bytes` {Uint8Array} The result of [`countMinSketch.toUint8Array()`][].
+* Returns: {CountMinSketch}
+
+Throws [`ERR_INVALID_ARG_VALUE`][] if `bytes` is not a serialized
+`CountMinSketch`.
+
+#### `countMinSketch.add(key[, count])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {string|number|bigint|ArrayBufferView}
+* `count` {number} A finite number that is `0` or greater. **Default:** `1`.
+* Returns: {number} The new estimate for `key`.
+
+Adds `count` to the count of `key`. The returned estimate makes it cheap to
+track the most frequent keys, for example by keeping the keys whose estimate
+exceeds a threshold.
+
+#### `countMinSketch.clear()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+Resets all counts and `total` to `0`.
+
+#### `countMinSketch.depth`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+The number of rows.
+
+#### `countMinSketch.estimate(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {string|number|bigint|ArrayBufferView}
+* Returns: {number} The estimated count of `key`, which is never less than
+  its true count.
+
+#### `countMinSketch.merge(other)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `other` {CountMinSketch} A sketch with the same `width`, `depth` and
+  `seed`.
+* Returns: {CountMinSketch} The sketch.
+
+Adds the counts of `other`. Throws [`ERR_INVALID_ARG_VALUE`][] if `other`
+has a different `width`, `depth` or `seed`.
+
+#### `countMinSketch.seed`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+#### `countMinSketch.toUint8Array()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Uint8Array} A serialized copy of the sketch.
+
+#### `countMinSketch.total`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {number}
+
+The sum of all counts that have been added.
+
+#### `countMinSketch.update`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {string} `'standard'` or `'conservative'`.
+
+#### `countMinSketch.width`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+The number of counters in each row.
+
+### Class: `HyperLogLog`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+A HyperLogLog sketch, with `2 ** precision` one-byte registers and a 64-bit
+hash. Its estimates have a relative standard error of about
+1.04 / √(`2 ** precision`): 0.81% with the default precision of 14, which
+takes 16 KiB. Estimates use the improved estimator described in "New
+cardinality estimation algorithms for HyperLogLog sketches" by Otmar Ertl,
+which is accurate from small to very large counts without bias correction
+tables.
+
+#### `new HyperLogLog([options])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `options` {Object}
+  * `precision` {integer} From `4` to `18`. **Default:** `14`.
+  * `seed` {integer} A seed for the hash function, from `0` to
+    `2 ** 32 - 1`. **Default:** `0`.
+
+#### Static method: `HyperLogLog.fromUint8Array(bytes)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `bytes` {Uint8Array} The result of [`hyperLogLog.toUint8Array()`][].
+* Returns: {HyperLogLog}
+
+Throws [`ERR_INVALID_ARG_VALUE`][] if `bytes` is not a serialized
+`HyperLogLog`.
+
+#### `hyperLogLog.add(key)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `key` {string|number|bigint|ArrayBufferView}
+* Returns: {HyperLogLog} The sketch.
+
+#### `hyperLogLog.clear()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+Removes all keys.
+
+#### `hyperLogLog.count()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {integer} The estimated number of distinct keys that have been
+  added.
+
+This takes time proportional to `2 ** precision`.
+
+#### `hyperLogLog.merge(other)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `other` {HyperLogLog} A sketch with the same `precision` and `seed`.
+* Returns: {HyperLogLog} The sketch.
+
+Adds the keys of `other`. Afterwards, the sketch is the same as if every key
+added to either sketch had been added to it, so keys added to both are
+counted once. Throws [`ERR_INVALID_ARG_VALUE`][] if `other` has a different
+`precision` or `seed`.
+
+#### `hyperLogLog.precision`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+#### `hyperLogLog.seed`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {integer}
+
+#### `hyperLogLog.toUint8Array()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Uint8Array} A serialized copy of the sketch.
+
 [SIEVE]: https://www.usenix.org/conference/nsdi24/presentation/zhang-yazhuo
 [SameValueZero]: https://tc39.es/ecma262/#sec-samevaluezero
 [Sorted map ordering]: #sorted-map-ordering
@@ -5693,6 +6000,7 @@ added: REPLACEME
 [`BinaryFuseFilter.from()`]: #static-method-binaryfusefilterfromiterable
 [`BinaryFuseFilter`]: #class-binaryfusefilter
 [`BloomFilter`]: #class-bloomfilter
+[`CountMinSketch`]: #class-countminsketch
 [`Counter`]: #class-counter
 [`ERR_INVALID_ARG_TYPE`]: errors.md#err_invalid_arg_type
 [`ERR_INVALID_ARG_VALUE`]: errors.md#err_invalid_arg_value
@@ -5700,6 +6008,7 @@ added: REPLACEME
 [`ERR_OUT_OF_RANGE`]: errors.md#err_out_of_range
 [`FenwickTree`]: #class-fenwicktree
 [`Float64SegmentTree`]: #class-float64segmenttree
+[`HyperLogLog`]: #class-hyperloglog
 [`IndexedPriorityQueue`]: #class-indexedpriorityqueue
 [`IntervalTree`]: #class-intervaltree
 [`KeyedDisjointSet`]: #class-keyeddisjointset
@@ -5726,8 +6035,11 @@ added: REPLACEME
 [`bitSet.values()`]: #bitsetvalues
 [`bloomFilter.estimateSize()`]: #bloomfilterestimatesize
 [`bloomFilter.toUint8Array()`]: #bloomfiltertouint8array
+[`countMinSketch.add()`]: #countminsketchaddkey-count
+[`countMinSketch.toUint8Array()`]: #countminsketchtouint8array
 [`countingBloomFilter.toUint8Array()`]: #countingbloomfiltertouint8array
 [`fenwickTree.lowerBound()`]: #fenwicktreelowerboundtarget
+[`hyperLogLog.toUint8Array()`]: #hyperloglogtouint8array
 [`intervalTree.overlapping()`]: #intervaltreeoverlappinglow-high
 [`linkedList.has()`]: #linkedlisthashandle
 [`lruCache.set()`]: #lrucachesetkey-value-options
@@ -5744,6 +6056,7 @@ added: REPLACEME
 [`new RingBuffer()`]: #new-ringbufferoptions
 [`new SlidingWindow()`]: #new-slidingwindowoptions
 [`new SortedMap()`]: #new-sortedmapiterable-options
+[`node:structures/filter`]: #membership-filters
 [`objectPool.acquire()`]: #objectpoolacquire
 [`objectPool.acquireDisposable()`]: #objectpoolacquiredisposable
 [`objectPool.release()`]: #objectpoolreleaseobject
