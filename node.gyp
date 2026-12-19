@@ -92,6 +92,7 @@
       'deps/containers/lib/persistent.js',
       'deps/containers/lib/range.js',
       'deps/containers/lib/ringbuffer.js',
+      'deps/containers/lib/sortedmap.js',
       'deps/logger/lib/internal/errors.js',
       'deps/logger/lib/internal/logger/dispatch.js',
       'deps/logger/lib/internal/logger/objects.js',
