@@ -95,6 +95,7 @@
   "KmacKeyAlgorithm": "webcrypto.html#class-kmackeyalgorithm",
   "KmacKeyGenParams": "webcrypto.html#class-kmackeygenparams",
   "KmacParams": "webcrypto.html#class-kmacparams",
+  "LinkedList": "containers.html#class-linkedlist",
   "LockManager": "worker_threads.html#class-lockmanager",
   "Logger": "logger.html#class-logger",
   "LRUCache": "containers.html#class-lrucache",

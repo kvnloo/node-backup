@@ -201,6 +201,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "containers/channel",
       "containers/disjointset",
       "containers/heap",
+      "containers/linkedlist",
       "containers/persistent",
       "containers/range",
       "containers/ringbuffer",
