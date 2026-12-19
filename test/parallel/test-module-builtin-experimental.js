@@ -8,6 +8,7 @@ const experimentalBuiltins = [
   ['bench', '--experimental-bench', true],
   ['bench/reporters', '--experimental-bench', true],
   ['containers/cache', '--experimental-containers', true],
+  ['containers/channel', '--experimental-containers', true],
   ['containers/disjointset', '--experimental-containers', true],
   ['containers/heap', '--experimental-containers', true],
   ['containers/range', '--experimental-containers', true],
