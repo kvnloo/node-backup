@@ -85,6 +85,7 @@
       'deps/containers/lib/internal/primordials.js',
       'deps/containers/lib/internal/util.js',
       'deps/containers/lib/internal/validators.js',
+      'deps/containers/lib/range.js',
       'deps/containers/lib/ringbuffer.js',
       'deps/logger/lib/internal/errors.js',
       'deps/logger/lib/internal/logger/dispatch.js',

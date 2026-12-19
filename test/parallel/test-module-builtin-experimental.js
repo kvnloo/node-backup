@@ -8,6 +8,7 @@ const experimentalBuiltins = [
   ['bench', '--experimental-bench', true],
   ['bench/reporters', '--experimental-bench', true],
   ['containers/cache', '--experimental-containers', true],
+  ['containers/range', '--experimental-containers', true],
   ['containers/ringbuffer', '--experimental-containers', true],
   ['dtls', '--experimental-dtls', common.hasDtls],
   ['formats/jsonc', '--experimental-jsonc', true],
