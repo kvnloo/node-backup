@@ -7,6 +7,7 @@ const { spawnSyncAndAssert } = require('../common/child_process');
 const experimentalBuiltins = [
   ['bench', '--experimental-bench', true],
   ['bench/reporters', '--experimental-bench', true],
+  ['containers/bitset', '--experimental-containers', true],
   ['containers/cache', '--experimental-containers', true],
   ['containers/channel', '--experimental-containers', true],
   ['containers/disjointset', '--experimental-containers', true],

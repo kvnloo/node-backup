@@ -79,6 +79,7 @@
       'deps/v8/tools/tickprocessor-driver.mjs',
       'deps/acorn/acorn/dist/acorn.js',
       'deps/acorn/acorn-walk/dist/walk.js',
+      'deps/containers/lib/bitset.js',
       'deps/containers/lib/cache.js',
       'deps/containers/lib/channel.js',
       'deps/containers/lib/disjointset.js',

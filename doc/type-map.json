@@ -18,6 +18,7 @@
   "BenchContext": "bench.html#class-benchcontext",
   "BenchmarksStream": "bench.html#class-benchmarksstream",
   "BiMap": "containers.html#class-bimap",
+  "BitSet": "containers.html#class-bitset",
   "Blob": "buffer.html#class-blob",
   "BoundedChannel": "diagnostics_channel.html#class-boundedchannel",
   "BoundedChannelScope": "diagnostics_channel.html#class-boundedchannelscope",
