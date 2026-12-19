@@ -145,6 +145,8 @@
   "SieveCache": "structures.html#class-sievecache",
   "Sign": "crypto.html#class-sign",
   "SlidingWindow": "structures.html#class-slidingwindow",
+  "SortedMap": "structures.html#class-sortedmap",
+  "SortedSet": "structures.html#class-sortedset",
   "SQLTagStore": "sqlite.html#class-sqltagstore",
   "Statement": "sqlite.html#class-statement",
   "Stream": "stream.html#stream",
