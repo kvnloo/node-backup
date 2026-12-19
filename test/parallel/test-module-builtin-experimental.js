@@ -12,6 +12,7 @@ const experimentalBuiltins = [
   ['formats/yaml', '--experimental-yaml', common.hasYAML],
   ['logger', '--experimental-logger', true],
   ['quic', '--experimental-quic', common.hasQuic],
+  ['structures/ringbuffer', '--experimental-structures', true],
 ].filter(([, , available]) => available);
 
 for (const [id, flag] of experimentalBuiltins) {

@@ -1679,6 +1679,16 @@ is highly discouraged.
 Stripping types inside `node_modules` is intended only
 for local development.
 
+### `--experimental-structures`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+Enable the experimental [`node:structures/*`][] modules.
+
 ### `--experimental-test-coverage`
 
 <!-- YAML
@@ -4485,6 +4495,7 @@ one is included in the list below.
 * `--experimental-sqlite`
 * `--experimental-stream-iter`
 * `--experimental-strip-private-modules`
+* `--experimental-structures`
 * `--experimental-test-isolation`
 * `--experimental-top-level-await`
 * `--experimental-vm-modules`
@@ -5173,6 +5184,7 @@ node --stack-trace-limit=12 -p -e "Error.stackTraceLimit" # prints 12
 [`node:formats/yaml`]: formats.md#yaml
 [`node:logger`]: logger.md
 [`node:stream/iter`]: stream_iter.md
+[`node:structures/*`]: structures.md
 [`node:vfs`]: vfs.md
 [`permission.drop()`]: permissions.md#permissiondropscope-reference
 [`process.setUncaughtExceptionCaptureCallback()`]: process.md#processsetuncaughtexceptioncapturecallbackfn
