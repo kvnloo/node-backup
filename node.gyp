@@ -91,6 +91,7 @@
       'deps/containers/lib/internal/validators.js',
       'deps/containers/lib/linkedlist.js',
       'deps/containers/lib/persistent.js',
+      'deps/containers/lib/pool.js',
       'deps/containers/lib/range.js',
       'deps/containers/lib/ringbuffer.js',
       'deps/containers/lib/sortedmap.js',

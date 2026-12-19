@@ -13,6 +13,7 @@ const experimentalBuiltins = [
   ['containers/heap', '--experimental-containers', true],
   ['containers/linkedlist', '--experimental-containers', true],
   ['containers/persistent', '--experimental-containers', true],
+  ['containers/pool', '--experimental-containers', true],
   ['containers/range', '--experimental-containers', true],
   ['containers/ringbuffer', '--experimental-containers', true],
   ['containers/sortedmap', '--experimental-containers', true],
