@@ -13,6 +13,7 @@ const experimentalBuiltins = [
   ['logger', '--experimental-logger', true],
   ['quic', '--experimental-quic', common.hasQuic],
   ['structures/cache', '--experimental-structures', true],
+  ['structures/channel', '--experimental-structures', true],
   ['structures/disjointset', '--experimental-structures', true],
   ['structures/heap', '--experimental-structures', true],
   ['structures/range', '--experimental-structures', true],

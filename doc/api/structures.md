@@ -20,6 +20,7 @@ which provides the same modules to versions of Node.js without them.
 | `node:structures/range`       | Fenwick, segment and interval trees     |
 | `node:structures/heap`        | Priority queues                         |
 | `node:structures/disjointset` | Disjoint sets (union-find)              |
+| `node:structures/channel`     | Asynchronous channels                   |
 
 The modules follow these conventions:
 
@@ -2310,6 +2311,269 @@ added: REPLACEME
 
 Merges the set that contains `a` with the set that contains `b`. Keys that
 have not been added are added first.
+
+## Channels
+
+<!-- YAML
+added: REPLACEME
+-->
+
+> Stability: 1.0 - Early development
+
+<!-- source_link=lib/structures/channel.js -->
+
+The `node:structures/channel` module provides an asynchronous queue that
+passes values from producers to consumers, with backpressure. A channel
+buffers up to `capacity` values. When the buffer is full, `send()` returns a
+promise that waits until a consumer takes a value. When the buffer is empty,
+`receive()` returns a promise that waits until a producer sends one. Each
+value is received once, and waiting senders and receivers are served in the
+order in which they started waiting.
+
+```mjs
+import { Channel } from 'node:structures/channel';
+
+const jobs = new Channel({ capacity: 16 });
+
+async function worker(name) {
+  for await (const job of jobs) console.log(name, job);
+}
+
+const workers = [worker('a'), worker('b')];
+for (let i = 0; i < 100; i++) await jobs.send(i);
+jobs.close();
+await Promise.all(workers);
+```
+
+```cjs
+const { Channel } = require('node:structures/channel');
+
+const jobs = new Channel({ capacity: 16 });
+
+async function worker(name) {
+  for await (const job of jobs) console.log(name, job);
+}
+
+(async () => {
+  const workers = [worker('a'), worker('b')];
+  for (let i = 0; i < 100; i++) await jobs.send(i);
+  jobs.close();
+  await Promise.all(workers);
+})();
+```
+
+`receive()` and `tryReceive()` return results of the form `{ value, done }`,
+like an iterator, so that `undefined` can be sent like any other value.
+`done` is `true` once the channel is closed and every buffered value has been
+received.
+
+`trySend()` and `tryReceive()` do the same as `send()` and `receive()` when
+that is possible without waiting, and return at once otherwise. A producer or
+consumer that tries them first, and only awaits when they fail, does not
+wait for a turn of the microtask queue for each value:
+
+```mjs
+import { Channel } from 'node:structures/channel';
+
+const channel = new Channel({ capacity: 1024 });
+
+async function produce() {
+  for (let i = 0; i < 1e6; i++) {
+    if (!channel.trySend(i)) await channel.send(i);
+  }
+  channel.close();
+}
+
+async function consume() {
+  let sum = 0;
+  for (;;) {
+    const { value, done } = channel.tryReceive() ?? await channel.receive();
+    if (done) return sum;
+    sum += value;
+  }
+}
+
+const [, sum] = await Promise.all([produce(), consume()]);
+console.log(sum);
+```
+
+```cjs
+const { Channel } = require('node:structures/channel');
+
+const channel = new Channel({ capacity: 1024 });
+
+async function produce() {
+  for (let i = 0; i < 1e6; i++) {
+    if (!channel.trySend(i)) await channel.send(i);
+  }
+  channel.close();
+}
+
+async function consume() {
+  let sum = 0;
+  for (;;) {
+    const { value, done } = channel.tryReceive() ?? await channel.receive();
+    if (done) return sum;
+    sum += value;
+  }
+}
+
+Promise.all([produce(), consume()]).then(([, sum]) => console.log(sum));
+```
+
+### Class: `Channel`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+An asynchronous first-in, first-out queue with a bounded buffer.
+
+#### `new Channel([options])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `options` {Object}
+  * `capacity` {number} The number of values that can be buffered, an integer
+    from `0` to `2 ** 30`, or `Infinity`. With `0`, the channel has no buffer:
+    `send()` waits until a receiver takes the value, and `receive()` waits
+    until a sender offers one. With `Infinity`, `send()` never waits.
+    **Default:** `0`.
+
+#### `channel.capacity`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {number}
+
+The number of values that can be buffered.
+
+#### `channel.close()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+Closes the channel. Buffered values can still be received; after them,
+waiting and later receivers get `{ value: undefined, done: true }`. Waiting
+senders, whose values have not been buffered, are rejected with an
+[`ERR_INVALID_STATE`][] error, as are later calls to `send()`. Later calls
+to `trySend()` throw it. Calling `close()` on a closed channel does nothing.
+
+#### `channel.closed`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {boolean}
+
+Whether `close()` or `destroy()` has been called.
+
+#### `channel.destroy([error])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `error` {any}
+
+Closes the channel and discards the buffered values. When `error` is not
+`undefined`, waiting and later senders and receivers are rejected with
+`error`, and `trySend()` and `tryReceive()` throw it. Otherwise receivers get
+`{ value: undefined, done: true }` and senders are treated as by `close()`.
+Calling `destroy()` on a destroyed channel does nothing. Calling it on a
+closed channel discards the values that are still buffered.
+
+#### `channel.receive([options])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `options` {Object}
+  * `signal` {AbortSignal} Stops waiting when aborted. The receiver is removed
+    from the queue, and the returned promise is rejected with the abort
+    reason.
+* Returns: {Promise} Fulfills with an object:
+  * `value` {any} The value, or `undefined` when `done` is `true`.
+  * `done` {boolean} `true` when the channel is closed and empty.
+
+Receives the next value. If the buffer is empty and no sender is waiting,
+waits until a value is sent. Taking a value from a full buffer lets the
+first waiting sender add its value to the buffer.
+
+#### `channel.send(value[, options])`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `value` {any}
+* `options` {Object}
+  * `signal` {AbortSignal} Stops waiting when aborted. The sender is removed
+    from the queue, its value is not sent, and the returned promise is
+    rejected with the abort reason.
+* Returns: {Promise} Fulfills with `undefined` once `value` has been handed
+  to a receiver or buffered.
+
+Sends `value`. If a receiver is waiting, `value` is handed to it. Otherwise,
+if the buffer has room, `value` is buffered. Otherwise the returned promise
+waits until a receiver makes room. The promise is rejected if the channel is
+closed before then.
+
+#### `channel.size`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Type: {number}
+
+The number of buffered values.
+
+#### `channel.tryReceive()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {Object|null} An object with the same `value` and `done`
+  properties as the result of `receive()`, or `null` when the channel is open
+  and no value is available.
+
+Receives the next value if that can be done without waiting.
+
+#### `channel.trySend(value)`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* `value` {any}
+* Returns: {boolean} Whether `value` was sent.
+
+Sends `value` if that can be done without waiting: when a receiver is
+waiting or the buffer has room. Throws an [`ERR_INVALID_STATE`][] error if
+the channel is closed.
+
+#### `channel[Symbol.asyncIterator]()`
+
+<!-- YAML
+added: REPLACEME
+-->
+
+* Returns: {AsyncIterator}
+
+Returns an async iterator whose `next()` method calls `receive()`, so that
+the channel can be consumed with `for await`. The loop ends when the channel
+is closed and empty, and throws the error passed to `destroy()`. Breaking out
+of the loop does not close the channel. Several loops over the same channel
+share its values, each value going to one of them.
 
 [SIEVE]: https://www.usenix.org/conference/nsdi24/presentation/zhang-yazhuo
 [SameValueZero]: https://tc39.es/ecma262/#sec-samevaluezero
