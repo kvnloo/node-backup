@@ -91,6 +91,7 @@
       'deps/logger/lib/internal/util.js',
       'deps/logger/lib/internal/validators.js',
       'deps/logger/lib/logger.js',
+      'deps/structures/lib/bitset.js',
       'deps/structures/lib/cache.js',
       'deps/structures/lib/disjointset.js',
       'deps/structures/lib/heap.js',
