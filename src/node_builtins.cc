@@ -208,6 +208,7 @@ BuiltinLoader::BuiltinCategories BuiltinLoader::GetBuiltinCategories() const {
       "structures/pool",
       "structures/range",
       "structures/ringbuffer",
+      "structures/sketch",
       "structures/sortedmap",
   };
 
