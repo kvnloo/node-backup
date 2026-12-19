@@ -25,6 +25,7 @@ const experimentalBuiltins = [
   ['structures/ringbuffer', '--experimental-structures', true],
   ['structures/sketch', '--experimental-structures', true],
   ['structures/sortedmap', '--experimental-structures', true],
+  ['structures/trie', '--experimental-structures', true],
 ].filter(([, , available]) => available);
 
 for (const [id, flag] of experimentalBuiltins) {
