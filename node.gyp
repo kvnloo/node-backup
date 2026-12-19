@@ -113,6 +113,7 @@
       'deps/structures/lib/ringbuffer.js',
       'deps/structures/lib/sketch.js',
       'deps/structures/lib/sortedmap.js',
+      'deps/structures/lib/trie.js',
       '<@(node_builtin_shareable_builtins)',
     ],
     'node_sources': [
