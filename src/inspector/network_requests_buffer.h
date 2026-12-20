@@ -11,10 +11,12 @@ namespace node {
 namespace inspector {
 
 // Supported charsets for devtools frontend on request/response data.
-// If the charset is kUTF8, the data is expected to be text and can be
-// formatted on the frontend.
+// If the charset is kUTF8 or kInferredUTF8, the data is expected to be text
+// and can be formatted on the frontend. Inferred UTF-8 is validated after
+// concatenating buffered chunks and falls back to binary when invalid.
 enum class Charset {
   kUTF8,
+  kInferredUTF8,
   kBinary,
 };
 

@@ -8,6 +8,7 @@
 #include "inspector/protocol_helper.h"
 #include "network_inspector.h"
 #include "node_metadata.h"
+#include "simdutf.h"
 #include "util-inl.h"
 #include "uv.h"
 #include "v8-context.h"
@@ -26,6 +27,23 @@ using v8::Uint8Array;
 using v8::Value;
 
 constexpr size_t kDefaultMaxTotalBufferSize = 100 * 1024 * 1024;  // 100MB
+
+namespace {
+
+Charset ResolveCharset(const protocol::String& charset, bool charset_inferred) {
+  if (charset == "utf-8") {
+    return charset_inferred ? Charset::kInferredUTF8 : Charset::kUTF8;
+  }
+  return Charset::kBinary;
+}
+
+bool IsValidInferredUTF8(const protocol::Binary& buf) {
+  return buf.size() == 0 ||
+         simdutf::validate_utf8(reinterpret_cast<const char*>(buf.data()),
+                                buf.size());
+}
+
+}  // namespace
 
 NetworkInitiator::NetworkInitiator(
     Environment* env,
@@ -313,12 +331,17 @@ protocol::DispatchResponse NetworkAgent::getRequestPostData(
     return protocol::DispatchResponse::ServerError(
         "Unable to serialize binary request body");
   }
-  // If the response is UTF-8, we return it as a concatenated string.
-  CHECK_EQ(request_entry->second.request_charset, Charset::kUTF8);
+  CHECK(request_entry->second.request_charset == Charset::kUTF8 ||
+        request_entry->second.request_charset == Charset::kInferredUTF8);
 
-  // Concat response bodies.
+  // Concat request bodies.
   protocol::Binary buf =
       protocol::Binary::concat(request_entry->second.request_data_blobs());
+  if (request_entry->second.request_charset == Charset::kInferredUTF8 &&
+      !IsValidInferredUTF8(buf)) {
+    return protocol::DispatchResponse::ServerError(
+        "Unable to serialize binary request body");
+  }
   *out_postData = protocol::StringUtil::fromUTF8(buf.data(), buf.size());
   return protocol::DispatchResponse::Success();
 }
@@ -348,11 +371,16 @@ protocol::DispatchResponse NetworkAgent::getResponseBody(
   // Concat response bodies.
   protocol::Binary buf =
       protocol::Binary::concat(request_entry->second.response_data_blobs());
-  if (request_entry->second.response_charset == Charset::kBinary) {
+  Charset response_charset = request_entry->second.response_charset;
+  if (response_charset == Charset::kInferredUTF8 && !IsValidInferredUTF8(buf)) {
+    response_charset = Charset::kBinary;
+  }
+  if (response_charset == Charset::kBinary) {
     // If the response is binary, we return base64 encoded data.
     *out_body = buf.toBase64();
     *out_base64Encoded = true;
-  } else if (request_entry->second.response_charset == Charset::kUTF8) {
+  } else if (response_charset == Charset::kUTF8 ||
+             response_charset == Charset::kInferredUTF8) {
     // If the response is UTF-8, we return it as a concatenated string.
     *out_body = protocol::StringUtil::fromUTF8(buf.data(), buf.size());
     *out_base64Encoded = false;
@@ -463,7 +491,9 @@ void NetworkAgent::requestWillBeSent(v8::Local<v8::Context> context,
     return;
   }
 
-  auto request_charset = charset == "utf-8" ? Charset::kUTF8 : Charset::kBinary;
+  bool charset_inferred =
+      ObjectGetBool(context, params, "charsetInferred").FromMaybe(false);
+  auto request_charset = ResolveCharset(charset, charset_inferred);
   requests_.emplace(request_id,
                     RequestEntry(timestamp,
                                  request_charset,
@@ -498,8 +528,10 @@ void NetworkAgent::responseReceived(v8::Local<v8::Context> context,
     // No entry found. Ignore it.
     return;
   }
+  bool charset_inferred =
+      ObjectGetBool(context, params, "charsetInferred").FromMaybe(false);
   request_entry->second.response_charset =
-      response->getCharset() == "utf-8" ? Charset::kUTF8 : Charset::kBinary;
+      ResolveCharset(response->getCharset(), charset_inferred);
   frontend_->responseReceived(request_id, timestamp, type, std::move(response));
 }
 
