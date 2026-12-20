@@ -50,6 +50,206 @@ The modules follow these conventions:
   mutable structure with a `freeze()` method, or with a static `from()`
   method, and return a separate frozen class.
 
+## Choosing a data structure
+
+Use {Array}, {Map} and {Set} when they do what is needed. The structures
+are for cases where they are slow, use too much memory, or need code around
+them that is easy to get wrong. Each structure makes some operations fast at
+the cost of others, so the sections below compare structures that solve
+similar problems, and list the guarantees in which they differ.
+
+### Structures by use case
+
+| To                                                              | Use                                                                  | Instead of                                     |
+| --------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------- |
+| Queue items first in, first out, or add and remove at both ends | [`RingBuffer`][]                                                     | An array with `shift()` or `unshift()`         |
+| Keep the last _n_ items, such as samples or log lines           | [`SlidingWindow`][]                                                  | An array with `push()` and `shift()`           |
+| Queue or keep a window of numbers                               | [`Float64RingBuffer`][]                                              | A [`RingBuffer`][] of numbers                  |
+| Remove or move items in the middle of a sequence                | [`LinkedList`][]                                                     | An array with `splice()`, or linked objects    |
+| Take items in priority order                                    | [`PriorityQueue`][], [`Float64PriorityQueue`][]                      | An array that is kept sorted                   |
+| Change the priority of queued keys                              | [`IndexedPriorityQueue`][]                                           | Removing and re-adding keys                    |
+| Pass values between asynchronous producers and consumers        | [`Channel`][]                                                        | Arrays of values and of pending promises       |
+| Keep a bounded number of entries, evicting old ones             | [`LRUCache`][], [`SieveCache`][]                                     | A {Map} with hand-written eviction             |
+| Find keys in sorted order, by rank or in a range                | [`SortedMap`][], [`SortedSet`][]                                     | Sorting the keys of a {Map}, or a sorted array |
+| Find string keys by prefix                                      | [`Trie`][], [`FrozenTrie`][]                                         | Calling `startsWith()` on every key            |
+| Find the pattern with wildcards that matches a path or topic    | [`PatternTrie`][]                                                    | Testing every pattern or regular expression    |
+| Keep old versions, or share state that must not change          | [`PersistentMap`][], [`PersistentSet`][]                             | Copying a {Map} or an object on every change   |
+| Map a key to several values                                     | [`MultiMap`][]                                                       | A {Map} of arrays                              |
+| Map a key to a set of distinct values                           | [`SetMultiMap`][]                                                    | A {Map} of {Set}s                              |
+| Look up a one-to-one mapping in both directions                 | [`BiMap`][]                                                          | Two {Map}s kept in step                        |
+| Count occurrences of keys                                       | [`Counter`][]                                                        | A {Map} of counts                              |
+| Hold a dense set of small non-negative integers                 | [`BitSet`][]                                                         | A {Set} of numbers                             |
+| Group items that are transitively connected                     | [`DisjointSet`][], [`KeyedDisjointSet`][]                            | Merging arrays or sets of members              |
+| Sum ranges of numbers that change                               | [`FenwickTree`][]                                                    | Summing the range each time                    |
+| Combine ranges of values that change, such as a minimum         | [`SegmentTree`][], [`Float64SegmentTree`][]                          | Looping over the range each time               |
+| Find the intervals that overlap a range or contain a point      | [`IntervalTree`][]                                                   | Testing every interval                         |
+| Skip expensive lookups of keys that are not present             | [`BloomFilter`][], [`CountingBloomFilter`][], [`BinaryFuseFilter`][] | A {Set} of every key                           |
+| Count distinct keys in fixed memory                             | [`HyperLogLog`][]                                                    | A {Set} of every key                           |
+| Estimate how often keys occur in fixed memory                   | [`CountMinSketch`][]                                                 | A {Map} of counts                              |
+| Reuse objects that are expensive to create                      | [`ObjectPool`][]                                                     | Creating a new object each time                |
+
+### Similar structures compared
+
+#### Queues, windows and lists
+
+| Structure       | Adds at     | Removes from     | Read by index  | Bounded  | When full                             |
+| --------------- | ----------- | ---------------- | -------------- | -------- | ------------------------------------- |
+| `RingBuffer`    | Both ends   | Both ends        | Yes            | Optional | Removes from the other end, or throws |
+| `SlidingWindow` | Back        | Front, when full | Yes            | Always   | Removes the oldest item               |
+| `LinkedList`    | Anywhere    | Anywhere         | No (by handle) | No       | –                                     |
+| `PriorityQueue` | By priority | First in order   | No             | No       | –                                     |
+| `Channel`       | Back        | Front            | No             | Optional | `send()` waits                        |
+
+A [`RingBuffer`][] is the general-purpose choice. A [`SlidingWindow`][] can
+only add at the back, so it skips the checks that a `RingBuffer` needs to grow
+or to remove from either end, and pushing into a full window is faster. A
+[`LinkedList`][] is the only one that removes or moves an item in the middle in
+constant time, through the handle that inserting it returned. A [`Channel`][]
+is asynchronous: producers and consumers wait for each other instead of
+failing.
+
+#### Maps
+
+| Structure       | Keys                                               | Equality            | Iteration order             | Find a key  | Changes            |
+| --------------- | -------------------------------------------------- | ------------------- | --------------------------- | ----------- | ------------------ |
+| {Map}           | Any                                                | SameValueZero       | Insertion                   | Constant    | In place           |
+| `SortedMap`     | Numbers, strings or bigints, or any with `compare` | `<`, or `compare()` | Sorted                      | Logarithmic | In place           |
+| `Trie`          | Strings                                            | UTF-16 code units   | Code-unit order             | Key length  | In place           |
+| `PatternTrie`   | Strings, with wildcards that match paths           | UTF-16 code units   | Insertion                   | Path length | In place           |
+| `PersistentMap` | Any                                                | SameValueZero       | Hash order                  | Logarithmic | Returns a new map  |
+| `LRUCache`      | Any                                                | SameValueZero       | Most to least recently used | Constant    | In place, evicting |
+| `SieveCache`    | Any                                                | SameValueZero       | Oldest to newest            | Constant    | In place, evicting |
+
+A {Map} is the fastest for looking up exact keys. Use a [`SortedMap`][] when
+keys are needed in order, a [`Trie`][] when keys are found by prefix, a
+[`PatternTrie`][] when the keys are patterns, such as routes, that are
+matched against paths, and a [`PersistentMap`][] when old versions must stay
+unchanged. Between the caches, an [`LRUCache`][] evicts strictly by recency,
+and a [`SieveCache`][] makes a hit cheaper and often keeps more of the entries
+that are used again.
+
+#### Ranges
+
+[`FenwickTree`][] only computes sums of numbers, and can also find the first
+index at which a running sum reaches a target. [`Float64SegmentTree`][]
+computes sums, minimums or maximums of numbers. A [`SegmentTree`][] combines
+any values with any associative function, which is slower because the
+function is called at each step. All three hold a fixed number of values,
+and update a value and answer a query in logarithmic time. An
+[`IntervalTree`][] holds a changing collection of intervals instead of values
+at indices.
+
+#### Sets of integers
+
+A [`BitSet`][] takes one bit for each integer up to the largest one it holds,
+and combines sets 32 integers at a time. It is smaller and faster than a
+{Set} when the integers are dense, and larger when a few integers are spread
+over a wide range. A [`DisjointSet`][] does not record membership but which
+integers are connected.
+
+#### Probabilistic structures
+
+| Structure             | Answers                     | Error                                                                      | Keys added later | Delete | Merge |
+| --------------------- | --------------------------- | -------------------------------------------------------------------------- | ---------------- | ------ | ----- |
+| `BloomFilter`         | Is a key present?           | False positives, set by size                                               | Yes              | No     | Yes   |
+| `CountingBloomFilter` | Is a key present?           | False positives, set by size                                               | Yes              | Yes    | Yes   |
+| `BinaryFuseFilter`    | Is a key present?           | False positives, about 0.39%                                               | No               | No     | No    |
+| `HyperLogLog`         | How many distinct keys?     | About 1.04 / √(2 \*\* `precision`)                                         | Yes              | No     | Yes   |
+| `CountMinSketch`      | How often does a key occur? | Overestimates by at most `epsilon` × `total`, with probability 1 - `delta` | Yes              | No     | Yes   |
+
+These structures store bits derived from hashes of the keys instead of the
+keys, so they take a fixed amount of memory however many keys are added, can't
+be iterated, and give approximate answers. A filter never reports a key that
+was added as absent. When the keys are known in advance, a
+[`BinaryFuseFilter`][] is smaller and faster than a [`BloomFilter`][].
+
+### Guarantees
+
+#### Exact and approximate results
+
+All structures give exact results except the filters, which can report false
+positives, and the sketches, which estimate. A [`FenwickTree`][] keeps partial
+sums, so its sums of numbers that are not integers can differ by rounding from
+summing the values in order.
+
+#### Key equality
+
+Keys and values are compared with [SameValueZero][], except in these
+structures:
+
+* A [`SortedMap`][] or [`SortedSet`][] compares keys with `<` and `>`, or with
+  its `compare` function, and treats keys that compare equal as the same key.
+* A [`Trie`][] or a [`PatternTrie`][] only accepts strings, and compares them
+  by UTF-16 code units.
+* Filters and sketches accept strings, numbers, bigints and
+  {ArrayBufferView}s, and treat keys of different types as different keys.
+* A [`PriorityQueue`][] without a `compare` function accepts numbers, bigints
+  and strings.
+* A [`DisjointSet`][] and a [`BitSet`][] hold integers.
+
+#### Iteration
+
+Most structures iterate as {Map} does, but in their own order, and some can't
+follow changes:
+
+| Structure                                          | Order                                    | Live                              |
+| -------------------------------------------------- | ---------------------------------------- | --------------------------------- |
+| `RingBuffer`, `SlidingWindow`, `LinkedList`        | Front to back                            | Yes                               |
+| `MultiMap`, `BiMap`, `Counter`, `KeyedDisjointSet` | Keys in insertion order                  | Yes                               |
+| `SetMultiMap`                                      | Keys in insertion order                  | Yes                               |
+| `PatternTrie`                                      | Patterns in insertion order              | Yes                               |
+| `LRUCache`                                         | Most to least recently used              | Yes                               |
+| `SieveCache`                                       | Oldest to newest                         | Yes                               |
+| `SortedMap`, `SortedSet`, `IntervalTree`           | Sorted                                   | Yes, after the last item returned |
+| `Trie`                                             | UTF-16 code-unit order                   | Yes, after the current position   |
+| `BitSet`                                           | Ascending                                | Yes, after the current position   |
+| `FenwickTree`, `SegmentTree`, `Float64SegmentTree` | By index                                 | Values are read when reached      |
+| `PriorityQueue` and the other priority queues      | Unspecified; `drain()` in priority order | No: throws if the queue changes   |
+| `DisjointSet` and `KeyedDisjointSet` `groups()`    | Unspecified                              | No: a snapshot                    |
+| `PersistentMap`, `PersistentSet`, `FrozenTrie`     | Fixed for each map                       | Never changes                     |
+
+An iterator of a [`LinkedList`][] or a [`MultiMap`][] that is paused while more
+than 8192 items are removed (or, in a list, moved) throws
+[`ERR_INVALID_STATE`][]. An [`ObjectPool`][], the filters, the sketches and
+the [`PersistentMapBuilder`][] and [`PersistentSetBuilder`][] can't be
+iterated.
+
+#### Changes
+
+[`PersistentMap`][], [`PersistentSet`][], [`FrozenTrie`][] and
+[`BinaryFuseFilter`][] can't change after they are created, so they can be
+shared freely. Every other structure changes in place.
+
+When a function that a structure calls throws, the structures differ:
+
+* A [`SortedMap`][] or [`SortedSet`][] is left unchanged.
+* A [`PriorityQueue`][] holds the right items, but possibly in the wrong order.
+* A [`SegmentTree`][] is left in an inconsistent state.
+* An [`LRUCache`][] or [`SieveCache`][] is consistent, and the exception from
+  `onEvict` is propagated.
+
+#### Memory
+
+* Classes with a `Float64` prefix, and a [`FenwickTree`][], store numbers
+  unboxed. A [`LinkedList`][], a [`DisjointSet`][] and a [`BitSet`][] keep their
+  structure in typed arrays. The garbage collector does not need to visit any
+  of these, apart from the values of a `LinkedList`.
+* A [`SlidingWindow`][] and a cache hold at most a number of items set when
+  they are created, as do a [`RingBuffer`][] with a `capacity` and a
+  [`Channel`][] with a finite one. A filter or a sketch takes a fixed amount of
+  memory, however many keys are added.
+* An expired cache entry stays in the cache, and counts towards its
+  `capacity`, until a method is called with its key, it is evicted, or
+  `prune()` is called.
+
+#### Sharing between threads
+
+Filters and sketches can be serialized with `toUint8Array()` and recreated
+with `fromUint8Array()`. Filters and sketches with the same parameters can be
+merged with `merge()`, except a [`BinaryFuseFilter`][]. The hashes of filters
+and sketches are not cryptographic: with the default `seed`, someone who
+controls the keys can choose keys that collide.
+
 ## Ring buffers
 
 <!-- YAML
@@ -6827,9 +7027,13 @@ parameter with `names` and a `pattern` with a group for each, such as
 [`BiMap`]: #class-bimap
 [`BinaryFuseFilter.from()`]: #static-method-binaryfusefilterfromiterable
 [`BinaryFuseFilter`]: #class-binaryfusefilter
+[`BitSet`]: #class-bitset
 [`BloomFilter`]: #class-bloomfilter
+[`Channel`]: #class-channel
 [`CountMinSketch`]: #class-countminsketch
 [`Counter`]: #class-counter
+[`CountingBloomFilter`]: #class-countingbloomfilter
+[`DisjointSet`]: #class-disjointset
 [`ERR_INVALID_ARG_TYPE`]: errors.md#err_invalid_arg_type
 [`ERR_INVALID_ARG_VALUE`]: errors.md#err_invalid_arg_value
 [`ERR_INVALID_RETURN_PROPERTY_VALUE`]: errors.md#err_invalid_return_property_value
@@ -6837,6 +7041,8 @@ parameter with `names` and a `pattern` with a group for each, such as
 [`ERR_INVALID_STATE`]: errors.md#err_invalid_state
 [`ERR_OUT_OF_RANGE`]: errors.md#err_out_of_range
 [`FenwickTree`]: #class-fenwicktree
+[`Float64PriorityQueue`]: #class-float64priorityqueue
+[`Float64RingBuffer`]: #class-float64ringbuffer
 [`Float64SegmentTree`]: #class-float64segmenttree
 [`FrozenTrie.from()`]: #static-method-frozentriefromentries
 [`FrozenTrie`]: #class-frozentrie
@@ -6845,9 +7051,11 @@ parameter with `names` and a `pattern` with a group for each, such as
 [`IntervalTree`]: #class-intervaltree
 [`KeyedDisjointSet`]: #class-keyeddisjointset
 [`LRUCache`]: #class-lrucache
+[`LinkedList`]: #class-linkedlist
 [`Map.prototype.getOrInsertComputed()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map/getOrInsertComputed
 [`MultiMap`]: #class-multimap
 [`Object.is()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/is
+[`ObjectPool`]: #class-objectpool
 [`PatternTrie`]: #class-patterntrie
 [`PersistentMapBuilder`]: #class-persistentmapbuilder
 [`PersistentMap`]: #class-persistentmap
@@ -6862,6 +7070,7 @@ parameter with `names` and a `pattern` with a group for each, such as
 [`SieveCache`]: #class-sievecache
 [`SlidingWindow`]: #class-slidingwindow
 [`SortedMap`]: #class-sortedmap
+[`SortedSet`]: #class-sortedset
 [`Symbol.for()`]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Symbol/for
 [`Trie`]: #class-trie
 [`binaryFuseFilter.toUint8Array()`]: #binaryfusefiltertouint8array
