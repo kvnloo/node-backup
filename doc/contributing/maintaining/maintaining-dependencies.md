@@ -37,6 +37,7 @@ This a list of all the dependencies:
 * [postject][]
 * [simdjson][]
 * [sqlite][]
+* [structures][]
 * [undici][]
 * [uvwasi][]
 * [V8][]
@@ -431,6 +432,16 @@ a C++ library for fast JSON parsing.
 The [sqlite](https://github.com/sqlite/sqlite) dependency is
 an embedded SQL database engine written in C.
 
+### structures
+
+The [structures](https://github.com/jasnell/node-structures) dependency
+provides collection data structures, such as ring buffers, caches, priority
+queues, sorted maps and tries. It is exposed as the `node:structures/*`
+modules. Its source is vendored unchanged under `deps/structures/lib`, and
+every file there must be listed in `deps_files` in `node.gyp`.
+It has no releases yet: `tools/dep_updaters/update-structures.sh` vendors the
+latest commit of its main branch.
+
 ### undici
 
 The [undici](https://github.com/nodejs/undici) dependency is an HTTP/1.1 client,
@@ -504,6 +515,7 @@ according to [RFC 8878](https://datatracker.ietf.org/doc/html/rfc8878).
 [postject]: #postject
 [simdjson]: #simdjson
 [sqlite]: #sqlite
+[structures]: #structures
 [timezone-update-action]: ../../../.github/workflows/timezone-update.yml
 [undici]: #undici
 [update-openssl-action]: ../../../.github/workflows/update-openssl.yml
