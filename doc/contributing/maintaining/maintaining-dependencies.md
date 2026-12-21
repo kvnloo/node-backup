@@ -14,6 +14,7 @@ This a list of all the dependencies:
 * [brotli][]
 * [c-ares][]
 * [merve][]
+* [containers][]
 * [corepack][]
 * [crates][]
 * [googletest][]
@@ -265,6 +266,16 @@ dependency is used within the Node.js ESM implementation to detect the
 named exports of a CommonJS module.
 See [maintaining-merve][] for more information.
 
+### containers
+
+The [containers](https://github.com/jasnell/node-containers) dependency
+provides collection data structures, such as ring buffers, caches, priority
+queues, sorted maps and tries. It is exposed as the `node:containers/*`
+modules. Its source is vendored unchanged under `deps/containers/lib`, and
+every file there must be listed in `deps_files` in `node.gyp`.
+It has no releases yet: `tools/dep_updaters/update-containers.sh` vendors the
+latest commit of its main branch.
+
 ### corepack
 
 The [corepack](https://github.com/nodejs/corepack) dependency is a
@@ -473,6 +484,7 @@ according to [RFC 8878](https://datatracker.ietf.org/doc/html/rfc8878).
 [amaro]: #amaro
 [brotli]: #brotli
 [c-ares]: #c-ares
+[containers]: #containers
 [corepack]: #corepack
 [crates]: #crates
 [dependency-update-action]: ../../../.github/workflows/tools.yml
