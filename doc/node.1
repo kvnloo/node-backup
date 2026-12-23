@@ -1289,9 +1289,6 @@ Disable using syntax detection to determine module type.
 Disable the experimental \fBnode:ffi\fR module.
 This flag is only available in builds with FFI support.
 .
-.It Fl -no-experimental-global-navigator
-Disable exposition of Navigator API on the global scope.
-.
 .It Fl -no-experimental-import-text
 Disable importing modules with \fBwith { type: 'text' }\fR.
 .
@@ -1313,6 +1310,9 @@ Hide extra information on fatal exception that causes exit.
 .It Fl -no-force-async-hooks-checks
 Disables runtime checks for \fBasync_hooks\fR. These will still be enabled
 dynamically when \fBasync_hooks\fR is enabled.
+.
+.It Fl -no-global-navigator
+Disable exposition of Navigator API on the global scope.
 .
 .It Fl -no-global-search-paths
 Do not search modules from global paths like \fB$HOME/.node_modules\fR and

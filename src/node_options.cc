@@ -889,9 +889,10 @@ EnvironmentOptionsParser::EnvironmentOptionsParser() {
             kAllowedInEnvvar);
   AddOption("--experimental-global-navigator",
             "expose experimental Navigator API on the global scope",
-            BOOL_FIELD(experimental_global_navigator),
+            BOOL_FIELD(global_navigator),
             kAllowedInEnvvar,
             true);
+  AddAlias("--global-navigator", "--experimental-global-navigator");
   AddOption("--experimental-global-webcrypto", "", NoOp{}, kAllowedInEnvvar);
   AddOption("--experimental-json-modules", "", NoOp{}, kAllowedInEnvvar);
   AddOption("--experimental-modules", "", NoOp{}, kAllowedInEnvvar);

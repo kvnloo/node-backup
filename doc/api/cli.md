@@ -2394,16 +2394,6 @@ Disable the experimental [`node:ffi`][] module.
 
 This flag is only available in builds with FFI support.
 
-### `--no-experimental-global-navigator`
-
-<!-- YAML
-added: v21.2.0
--->
-
-> Stability: 1 - Experimental
-
-Disable exposition of [Navigator API][] on the global scope.
-
 ### `--no-experimental-import-text`
 
 <!-- YAML
@@ -2499,6 +2489,18 @@ added: v9.0.0
 
 Disables runtime checks for `async_hooks`. These will still be enabled
 dynamically when `async_hooks` is enabled.
+
+### `--no-global-navigator`
+
+<!-- YAML
+added: v21.2.0
+changes:
+  - version: REPLACEME
+    pr-url: https://github.com/nodejs/node/pull/00000
+    description: This API is no longer experimental.
+-->
+
+Disable exposition of [Navigator API][] on the global scope.
 
 ### `--no-global-search-paths`
 
