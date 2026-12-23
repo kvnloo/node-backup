@@ -33,6 +33,7 @@
 #include <cstring>  // memcpy
 
 #include <algorithm>
+#include <optional>
 
 // When creating strings >= this length v8's gc spins up and consumes
 // most of the execution time. For these cases it's more performant to
@@ -281,35 +282,39 @@ size_t StringBytes::Write(Isolate* isolate,
   buflen = keep_buflen_in_range(buflen);
   CHECK(val->IsString() == true);
   Local<String> str = val.As<String>();
-  String::ValueView input_view(isolate, str);
+  // A ValueView points into the string, which garbage collection can move, so
+  // the view must be closed before allocating: allocating can run a collection
+  // when memory is low.
+  std::optional<String::ValueView> input_view;
+  input_view.emplace(isolate, str);
 
   switch (encoding) {
     case ASCII:
     case LATIN1:
-      if (input_view.is_one_byte()) {
-        nbytes = std::min(buflen, static_cast<size_t>(input_view.length()));
-        memcpy(buf, input_view.data8(), nbytes);
+      if (input_view->is_one_byte()) {
+        nbytes = std::min(buflen, static_cast<size_t>(input_view->length()));
+        memcpy(buf, input_view->data8(), nbytes);
       } else {
-        nbytes = std::min(buflen, static_cast<size_t>(input_view.length()));
+        nbytes = std::min(buflen, static_cast<size_t>(input_view->length()));
         // Do not use v8::String::WriteOneByteV2 as it asserts the string to be
         // a one byte string. For compatibility, convert the uint16_t to uint8_t
         // even though this may loose accuracy.
         for (size_t i = 0; i < nbytes; i++) {
-          buf[i] = static_cast<uint8_t>(input_view.data16()[i]);
+          buf[i] = static_cast<uint8_t>(input_view->data16()[i]);
         }
       }
       break;
 
     case BUFFER:
     case UTF8:
-      if (input_view.is_one_byte()) {
+      if (input_view->is_one_byte()) {
         // Use simdutf for one-byte strings instead of V8's WriteUtf8V2.
         nbytes = simdutf::convert_latin1_to_utf8_safe(
-            reinterpret_cast<const char*>(input_view.data8()),
-            input_view.length(),
+            reinterpret_cast<const char*>(input_view->data8()),
+            input_view->length(),
             buf,
             buflen);
-      } else if (input_view.length() <= 32) {
+      } else if (input_view->length() <= 32) {
         // V8 is as fast for tiny strings (same threshold TextEncoder uses).
         nbytes = str->WriteUtf8V2(
             isolate, buf, buflen, String::WriteFlags::kReplaceInvalidUtf8);
@@ -319,14 +324,20 @@ size_t StringBytes::Write(Isolate* isolate,
         // character boundary) keep going through V8 so that their output
         // stays byte-for-byte identical.
         const char16_t* data =
-            reinterpret_cast<const char16_t*>(input_view.data16());
-        const size_t length = input_view.length();
+            reinterpret_cast<const char16_t*>(input_view->data16());
+        const size_t length = input_view->length();
         MaybeStackBuffer<char16_t, 1024> well_formed;
         if (!simdutf::validate_utf16(data, length)) {
           // Unpaired surrogates: encode a copy in which each of them has been
           // replaced with U+FFFD, which is what kReplaceInvalidUtf8 produces.
+          input_view.reset();
           well_formed.AllocateSufficientStorage(length);
-          simdutf::to_well_formed_utf16(data, length, well_formed.out());
+          str->WriteV2(isolate,
+                       0,
+                       length,
+                       reinterpret_cast<uint16_t*>(well_formed.out()));
+          simdutf::to_well_formed_utf16(
+              well_formed.out(), length, well_formed.out());
           data = well_formed.out();
         }
         // A UTF-16 code unit never expands to more than 3 UTF-8 bytes, so
@@ -356,11 +367,11 @@ size_t StringBytes::Write(Isolate* isolate,
     }
 
     case BASE64URL:
-      if (input_view.is_one_byte()) {  // 8-bit case
+      if (input_view->is_one_byte()) {  // 8-bit case
         size_t written_len = buflen;
         auto result = simdutf::base64_to_binary_safe(
-            reinterpret_cast<const char*>(input_view.data8()),
-            input_view.length(),
+            reinterpret_cast<const char*>(input_view->data8()),
+            input_view->length(),
             buf,
             written_len,
             simdutf::base64_url);
@@ -373,10 +384,11 @@ size_t StringBytes::Write(Isolate* isolate,
           nbytes = nbytes::Base64Decode(
               buf,
               buflen,
-              reinterpret_cast<const char*>(input_view.data8()),
-              input_view.length());
+              reinterpret_cast<const char*>(input_view->data8()),
+              input_view->length());
         }
       } else {
+        input_view.reset();
         TwoByteValue value(isolate, str);
         size_t written_len = buflen;
         auto result = simdutf::base64_to_binary_safe(
@@ -397,11 +409,11 @@ size_t StringBytes::Write(Isolate* isolate,
       break;
 
     case BASE64: {
-      if (input_view.is_one_byte()) {  // 8-bit case
+      if (input_view->is_one_byte()) {  // 8-bit case
         size_t written_len = buflen;
         auto result = simdutf::base64_to_binary_safe(
-            reinterpret_cast<const char*>(input_view.data8()),
-            input_view.length(),
+            reinterpret_cast<const char*>(input_view->data8()),
+            input_view->length(),
             buf,
             written_len);
         if (result.error == simdutf::error_code::SUCCESS) {
@@ -412,10 +424,11 @@ size_t StringBytes::Write(Isolate* isolate,
           nbytes = nbytes::Base64Decode(
               buf,
               buflen,
-              reinterpret_cast<const char*>(input_view.data8()),
-              input_view.length());
+              reinterpret_cast<const char*>(input_view->data8()),
+              input_view->length());
         }
       } else {
+        input_view.reset();
         TwoByteValue value(isolate, str);
         size_t written_len = buflen;
         auto result = simdutf::base64_to_binary_safe(
@@ -434,13 +447,14 @@ size_t StringBytes::Write(Isolate* isolate,
       break;
     }
     case HEX:
-      if (input_view.is_one_byte()) {
-        nbytes =
-            nbytes::HexDecode(buf,
-                              buflen,
-                              reinterpret_cast<const char*>(input_view.data8()),
-                              input_view.length());
+      if (input_view->is_one_byte()) {
+        nbytes = nbytes::HexDecode(
+            buf,
+            buflen,
+            reinterpret_cast<const char*>(input_view->data8()),
+            input_view->length());
       } else {
+        input_view.reset();
         TwoByteValue value(isolate, str);
         nbytes = nbytes::HexDecode(buf, buflen, value.out(), value.length());
       }

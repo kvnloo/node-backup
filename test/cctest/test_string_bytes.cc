@@ -4,11 +4,16 @@
 #include "string_bytes.h"
 #include "util-inl.h"
 
+#include <string>
+#include <vector>
+
 using node::MaybeStackBuffer;
 using node::StringBytes;
+using node::Utf8Value;
 using v8::HandleScope;
 using v8::Local;
 using v8::Maybe;
+using v8::NewStringType;
 using v8::String;
 
 class StringBytesTest : public EnvironmentTestFixture {};
@@ -97,4 +102,55 @@ TEST_F(StringBytesTest, WriteLatin1WithInvalidChar) {
   buf.SetLength(10);
   buf[9] = '\0';
   ASSERT_STREQ("Hello, \x16\x4C", buf.out());
+}
+
+// The strings below do not fit in the stack storage of a MaybeStackBuffer, so
+// converting them has to allocate.
+TEST_F(StringBytesTest, Utf8ValueLargeOneByteString) {
+  const HandleScope handle_scope(isolate_);
+  const Argv argv;
+  Env env_{handle_scope, argv};
+
+  const std::vector<uint8_t> input(5000, 0xE9);
+  std::string expected;
+  for (size_t i = 0; i < input.size(); i++) expected += "\xC3\xA9";
+
+  Local<String> str = String::NewFromOneByte(isolate_,
+                                             input.data(),
+                                             NewStringType::kNormal,
+                                             static_cast<int>(input.size()))
+                          .ToLocalChecked();
+  Utf8Value value(isolate_, str);
+  EXPECT_EQ(value.ToStringView(), expected);
+  EXPECT_EQ(value.out()[value.length()], '\0');
+}
+
+TEST_F(StringBytesTest, LargeTwoByteString) {
+  const HandleScope handle_scope(isolate_);
+  const Argv argv;
+  Env env_{handle_scope, argv};
+
+  for (const bool lone_surrogate : {false, true}) {
+    std::vector<uint16_t> input(5000, 0x20AC);
+    std::string expected;
+    for (size_t i = 0; i < input.size(); i++) expected += "\xE2\x82\xAC";
+    if (lone_surrogate) {
+      input.push_back(0xD800);
+      expected += "\xEF\xBF\xBD";
+    }
+
+    Local<String> str = String::NewFromTwoByte(isolate_,
+                                               input.data(),
+                                               NewStringType::kNormal,
+                                               static_cast<int>(input.size()))
+                            .ToLocalChecked();
+    Utf8Value value(isolate_, str);
+    EXPECT_EQ(value.ToStringView(), expected);
+    EXPECT_EQ(value.out()[value.length()], '\0');
+
+    std::string written(input.size() * 3, '\0');
+    written.resize(StringBytes::Write(
+        isolate_, written.data(), written.size(), str, node::UTF8));
+    EXPECT_EQ(written, expected);
+  }
 }

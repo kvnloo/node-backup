@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 
 namespace node {
 namespace encoding_binding {
@@ -226,12 +227,16 @@ void BindingData::EncodeInto(const FunctionCallbackInfo<Value>& args) {
     return;
   }
 
-  v8::String::ValueView view(isolate, source);
+  // A ValueView points into the string, which garbage collection can move, so
+  // the view must be closed before allocating: allocating can run a collection
+  // when memory is low.
+  std::optional<v8::String::ValueView> view;
+  view.emplace(isolate, source);
   size_t length_that_fits =
-      std::min(static_cast<size_t>(view.length()), dest_length);
+      std::min(static_cast<size_t>(view->length()), dest_length);
 
-  if (view.is_one_byte()) {
-    auto data = reinterpret_cast<const char*>(view.data8());
+  if (view->is_one_byte()) {
+    auto data = reinterpret_cast<const char*>(view->data8());
     simdutf::result result =
         simdutf::validate_ascii_with_errors(data, length_that_fits);
     written = read = result.count;
@@ -248,12 +253,12 @@ void BindingData::EncodeInto(const FunctionCallbackInfo<Value>& args) {
       }
     }
   } else {
-    auto data = reinterpret_cast<const char16_t*>(view.data16());
+    auto data = reinterpret_cast<const char16_t*>(view->data16());
 
     // Limit conversion to what could fit in destination, avoiding splitting
     // a valid surrogate pair at the boundary, which could cause a spurious call
     // of simdutf::to_well_formed_utf16()
-    if (length_that_fits > 0 && length_that_fits < view.length() &&
+    if (length_that_fits > 0 && length_that_fits < view->length() &&
         isSurrogatePair(data[length_that_fits - 1], data[length_that_fits])) {
       length_that_fits--;
     }
@@ -274,10 +279,15 @@ void BindingData::EncodeInto(const FunctionCallbackInfo<Value>& args) {
       // Invalid UTF-16 with unpaired surrogates - convert to well-formed first
       // TODO(anonrig): Use utf8_length_from_utf16_with_replacement when
       // available
+      view.reset();
       MaybeStackBuffer<char16_t, MAX_SIZE_FOR_STACK_ALLOC> conversion_buffer(
           length_that_fits);
+      source->WriteV2(isolate,
+                      0,
+                      length_that_fits,
+                      reinterpret_cast<uint16_t*>(conversion_buffer.out()));
       simdutf::to_well_formed_utf16(
-          data, length_that_fits, conversion_buffer.out());
+          conversion_buffer.out(), length_that_fits, conversion_buffer.out());
 
       // Now use findBestFit with the well-formed data
       read =

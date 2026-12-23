@@ -54,6 +54,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iomanip>
+#include <optional>
 #include <sstream>
 
 static std::atomic_int seq = {0};  // Sequence number for diagnostic filenames.
@@ -123,37 +124,49 @@ static void MakeUtf8String(Isolate* isolate,
                            MaybeStackBuffer<T>* target) {
   Local<String> string;
   if (!value->ToString(isolate->GetCurrentContext()).ToLocal(&string)) return;
-  String::ValueView value_view(isolate, string);
 
-  auto value_length = value_view.length();
+  // A ValueView points into the string, which garbage collection can move, so
+  // the view must not be alive when allocating: allocating can run a collection
+  // when memory is low. If the target has to grow, close the view first and
+  // reopen it afterwards.
+  std::optional<String::ValueView> view;
+  view.emplace(isolate, string);
 
-  if (value_view.is_one_byte()) {
-    auto const_char = reinterpret_cast<const char*>(value_view.data8());
-    auto expected_length =
-        target->capacity() < (static_cast<size_t>(value_length) * 2 + 1)
-            ? simdutf::utf8_length_from_latin1(const_char, value_length)
-            : value_length * 2;
-
-    // Add +1 for null termination.
-    target->AllocateSufficientStorage(expected_length + 1);
-    const auto actual_length = simdutf::convert_latin1_to_utf8(
-        const_char, value_length, target->out());
-    target->SetLengthAndZeroTerminate(actual_length);
-    return;
+  const size_t length = view->length();
+  size_t storage;
+  if (view->is_one_byte()) {
+    // Only compute the exact length if the worst case does not fit already.
+    storage = length * 2 + 1;
+    if (storage > target->capacity()) {
+      storage = simdutf::utf8_length_from_latin1(
+                    reinterpret_cast<const char*>(view->data8()), length) +
+                1;
+    }
+  } else {
+    storage = length * 3 + 1;
   }
 
-  auto const_char16 = reinterpret_cast<const char16_t*>(value_view.data16());
-  size_t storage = static_cast<size_t>(value_length) * 3 + 1;
+  const bool needs_allocation = storage > target->capacity();
+  if (needs_allocation) view.reset();
   target->AllocateSufficientStorage(storage);
+  if (needs_allocation) view.emplace(isolate, string);
 
-  size_t actual_length =
-      simdutf::convert_utf16_to_utf8(const_char16, value_length, target->out());
-  if (actual_length == 0) {
-    actual_length =
-        string->WriteUtf8V2(isolate,
-                            target->out(),
-                            storage,
-                            String::WriteFlags::kReplaceInvalidUtf8);
+  size_t actual_length;
+  if (view->is_one_byte()) {
+    actual_length = simdutf::convert_latin1_to_utf8(
+        reinterpret_cast<const char*>(view->data8()), length, target->out());
+  } else {
+    actual_length = simdutf::convert_utf16_to_utf8(
+        reinterpret_cast<const char16_t*>(view->data16()),
+        length,
+        target->out());
+    if (actual_length == 0) {
+      actual_length =
+          string->WriteUtf8V2(isolate,
+                              target->out(),
+                              storage,
+                              String::WriteFlags::kReplaceInvalidUtf8);
+    }
   }
   target->SetLengthAndZeroTerminate(actual_length);
 }
