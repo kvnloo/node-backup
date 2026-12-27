@@ -395,6 +395,7 @@ struct StringPtr {
   // Size of the owned heap allocation, if any.
   size_t HeapSize() const { return on_heap_ ? size_ : 0; }
 
+  // The size is limited by TrackHeader(), which has to be called before this.
   void Update(const char* str, size_t size, StringPtrAllocator* allocator) {
     if (str_ == nullptr) {
       str_ = str;
@@ -424,7 +425,7 @@ struct StringPtr {
         on_heap_ = true;
       }
     }
-    size_ += size;
+    size_ += static_cast<uint32_t>(size);
   }
 
   Local<String> ToString(Environment* env) const {
@@ -443,9 +444,11 @@ struct StringPtr {
   }
 
   const char* str_ = nullptr;
+  uint32_t size_ = 0;
   bool on_heap_ = false;
-  size_t size_ = 0;
 };
+// There are more than 64 of these in every parser.
+static_assert(sizeof(StringPtr) <= 16);
 
 // Intrusive doubly-linked list node, linked to itself when not in a list.
 struct ParserListNode {
@@ -508,8 +511,6 @@ class Parser : public AsyncWrap, public StreamListener {
  public:
   Parser(BindingData* binding_data, Local<Object> wrap)
       : AsyncWrap(binding_data->env(), wrap),
-        current_buffer_len_(0),
-        current_buffer_data_(nullptr),
         binding_data_(binding_data) {}
 
   enum InternalFields {
@@ -966,7 +967,7 @@ class Parser : public AsyncWrap, public StreamListener {
 
     uint64_t max_http_header_size = 0;
     uint32_t lenient_flags = kLenientNone;
-    size_t max_header_pairs = 0;
+    uint32_t max_header_pairs = 0;
     ConnectionsList* connectionsList = nullptr;
 
     CHECK(args[0]->IsInt32());
@@ -1348,7 +1349,7 @@ class Parser : public AsyncWrap, public StreamListener {
   void Init(llhttp_type_t type,
             uint64_t max_http_header_size,
             uint32_t lenient_flags,
-            size_t max_header_pairs) {
+            uint32_t max_header_pairs) {
     llhttp_init(&parser_, type, &settings);
 
     ClearCachedCallbacks();
@@ -1395,7 +1396,10 @@ class Parser : public AsyncWrap, public StreamListener {
     got_exception_ = false;
     is_being_freed_ = false;
     headers_completed_ = false;
-    max_http_header_size_ = max_http_header_size;
+    // StringPtr has a 32 bit size. Strings of this length are not possible in
+    // V8, so this is not a limitation in practice.
+    max_http_header_size_ = static_cast<uint32_t>(
+        std::min<uint64_t>(max_http_header_size, UINT32_MAX));
     header_pairs_ = 0;
     max_header_pairs_ = max_header_pairs;
   }
@@ -1438,42 +1442,47 @@ class Parser : public AsyncWrap, public StreamListener {
     return true;
   }
 
-
+  // There is a parser for every connection. These are ordered by size to avoid
+  // padding.
   llhttp_t parser_;
-  StringPtrAllocator allocator_;             // used by all StringPtrs
-  StringPtr fields_[kMaxHeaderFieldsCount];  // header fields
-  StringPtr values_[kMaxHeaderFieldsCount];  // header values
-  StringPtr url_;
-  StringPtr status_message_;
-  size_t num_fields_ = 0;
-  size_t num_values_ = 0;
-  bool have_flushed_;
-  bool got_exception_;
-  bool is_being_freed_ = false;
-  size_t current_buffer_len_;
-  const char* current_buffer_data_;
+
+  bool have_flushed_ : 1 = false;
+  bool got_exception_ : 1 = false;
+  bool is_being_freed_ : 1 = false;
+  bool headers_completed_ : 1 = false;
+  bool pending_pause_ : 1 = false;
+  bool executing_ : 1 = false;
+  bool reentered_ : 1 = false;
+  bool received_data_ : 1 = false;
+  // Bit set of the internal fields that hold a cached callback.
+  uint8_t cached_callbacks_ = 0;
+  static_assert(kInternalFieldCount <= 8);
+  uint8_t num_fields_ = 0;
+  uint8_t num_values_ = 0;
+  static_assert(kMaxHeaderFieldsCount <= UINT8_MAX);
+  uint32_t header_pairs_ = 0;
+  uint32_t max_header_pairs_ = 0;
+  uint32_t max_http_header_size_ = 0;
+
+  size_t current_buffer_len_ = 0;
+  const char* current_buffer_data_ = nullptr;
   const char* pending_body_ = nullptr;
   size_t pending_body_len_ = 0;
-  // Bit set of the internal fields that hold a cached callback.
-  uint32_t cached_callbacks_ = 0;
   // The shared body_buffer, while pending_body_ points to it.
   char* body_buffer_ = nullptr;
-  bool headers_completed_ = false;
-  size_t header_pairs_ = 0;
-  size_t max_header_pairs_ = 0;
-  bool pending_pause_ = false;
-  bool executing_ = false;
-  bool reentered_ = false;
-  bool received_data_ = false;
   uint64_t header_nread_ = 0;
   uint64_t chunk_extensions_nread_ = 0;
-  uint64_t max_http_header_size_;
-  uint64_t last_message_start_;
-  ConnectionsList* connectionsList_;
+  uint64_t last_message_start_ = 0;
+  ConnectionsList* connectionsList_ = nullptr;
   ParserListNode all_node_;
   ParserListNode active_node_;
-
   BaseObjectPtr<BindingData> binding_data_;
+
+  StringPtrAllocator allocator_;  // used by all StringPtrs
+  StringPtr url_;
+  StringPtr status_message_;
+  StringPtr fields_[kMaxHeaderFieldsCount];  // header fields
+  StringPtr values_[kMaxHeaderFieldsCount];  // header values
 
   // These are helper functions for filling `http_parser_settings`, which turn
   // a member function of Parser into a C-style HTTP parser callback.
